@@ -1,0 +1,181 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V02)
+================================================================================
+Versão: V02
+Data: 04/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V02 (em relação à V01):
+- Calibração de escala e densidade de `MAT_GRAMA` para terrenos grandes (~100m,
+  como `Plano teste.glb`): altura e largura das lâminas reduzidas para ~32% do
+  tamanho anterior (rente ao solo), aumento do limite máximo para até 12.000
+  micro-tufos agrupados em pequenos conjuntos, manchas naturais entre
+  verde-oliva e verde-musgo, vento recalibrado para lâminas baixas e
+  `castShadow = false` / `receiveShadow = true` para manter alto FPS.
+- Aprimoramento da transição de margem (`MAT_TERRENO` + `MAT_AGUA`): variação
+  de escala entre seixos pequenos e pedras médias (até 320 instâncias)
+  encaixadas/levemente enterradas na superfície do solo e moitas esparsas de
+  juncos/vegetação marginal (até 240 tufos de 5 hastes em proporção de terreno
+  amplo) na linha úmida.
+- Atualização automática de `LISTA_MATERIAIS_SKETCHUP.txt` e criação de
+  `Versões/V02.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (estética minimalista de galeria arquitetônica,
+  responsivo para desktop e mobile) e JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`), utilizando:
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (servidor HTTP escrito em C# embutido em
+  PowerShell, porta padrão 8080, rota dinâmica `/api/models` + arquivos
+  estáticos).
+  Comando para iniciar localmente:
+  powershell -ExecutionPolicy Bypass -File .\server.ps1 -Port 8080
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # Estrutura da UI, sidebar, ficha técnica,
+│                                # painel da Carta Solar e dock flutuante
+├── styles.css                   # Design responsivo, tema papel/pedra claro e
+│                                # adaptação de leitura em modo noturno
+├── app.js                       # Toda a lógica Three.js, shaders, materiais
+│                                # semânticos, Carta Solar Real e UI
+├── models.json                  # Catálogo curado de projetos + fichaTecnica
+│                                # (também funciona como fallback estático)
+├── server.ps1                   # Servidor HTTP local com endpoint /api/models
+├── GEMINI.md                    # Regras permanentes do projeto (sincronização
+│                                # de materiais, convenção NORTE_ e histórico
+│                                # automático Versões/VXX.txt)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Documentação viva dos materiais/prefixos do
+│                                # SketchUp e efeitos gerados no Three.js
+├── Versões/                     # Histórico automático de resumos técnicos
+│   ├── V01.txt                  # Estado inicial documentado (V01)
+│   └── V02.txt                  # Este resumo técnico do estado atual (V02)
+└── Modelos editados/            # Pasta lida pelo visualizador (.glb)
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado em models.json com
+    │                            # fichaTecnica: Ano 2026, Projeto "Implantação
+    │                            # programa Meu Campinho", Cliente "Prefeitura
+    │                            # Umuarama PR"
+    └── Plano teste.glb          # (~300 KB) — detectado automaticamente via
+                                 # /api/models (terreno ~100m)
+
+Descoberta de modelos (`discoverProjects()` em `app.js`):
+- Consulta em paralelo `/api/models` (servidor local) e `models.json`.
+- Mescla os resultados normalizando nomes Unicode (`NFC` + lowercase): mantém a
+  ordem, o nome amigável e a `fichaTecnica` de `models.json`, atualiza o tamanho
+  real em bytes do disco e adiciona ao final qualquer novo `.glb` presente em
+  `Modelos editados/` que ainda não esteja em `models.json`.
+- Em hospedagem estática (sem `/api/models`), usa `models.json` diretamente.
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): qualquer `.glb` carregado é escalado
+  proporcionalmente para dimensão máxima `TARGET_MODEL_SIZE = 10` unidades,
+  centralizado em X/Z e apoiado em `y = 0`.
+- Renderer:
+  * `WebGLRenderer` com `antialias: true`, `alpha: false`, `SRGBColorSpace`
+  * `ACESFilmicToneMapping` com `toneMappingExposure = 0.88` (dia) a `0.94`
+    (noite)
+  * `MAX_PIXEL_RATIO = 1.5`
+- Pós-processamento (`EffectComposer`):
+  * RenderTarget `HalfFloatType` com MSAA 4x em WebGL2
+  * `RenderPass` -> `GTAOPass` (`OUTPUT.Default`, `blendIntensity: 0.62`,
+    `radius: 0.42`, `samples: 12`, denoiser leve + `setSceneClipBox()` restrito
+    ao bounding box do modelo) -> `OutputPass`
+- Iluminação e sombras:
+  * `DirectionalLight` (`sunLight`) levemente quente de dia (`#ffefd4`,
+    intensidade `2.75`), `shadow.mapSize = 2048x2048`, `PCFSoftShadowMap`,
+    `bias: -0.0003`, `normalBias: 0.024`, `radius: 2.5`.
+  * `fitSunShadowCamera()`: projeta os 8 cantos do `Box3` do modelo no espaço
+    de visão da luz direcional a cada mudança de ângulo/horário.
+  * `HemisphereLight` sutilmente fria (`#d4e2f6` / `#898c92`, intensidade `0.58`)
+    + luz de preenchimento oposta suave (`#cbdcf5`, `0.26`) + `RoomEnvironment`
+    (`environmentIntensity: 0.28`).
+  * Plano de chão invisível (`groundMesh`, `THREE.ShadowMaterial`, `#161920`,
+    opacidade `0.42` de dia / `0.28` à noite) em `y = -0.003`.
+- Fundo e atmosfera:
+  * `createStudioBackdrop()`: `CanvasTexture` procedural 256x256 com degradê de
+    estúdio cinza neutro claro-para-médio de dia (`#c4c8ce` -> `#8c929c`),
+    aquecendo no amanhecer/fim de tarde e escurecendo à noite.
+  * `THREE.FogExp2`: cor e densidade sincronizadas ao horário e ao clima.
+
+--------------------------------------------------------------------------------
+4. SISTEMA DE ILUMINAÇÃO SOLAR (2 MODOS) E CONVENÇÃO NORTE_
+--------------------------------------------------------------------------------
+1) MODO ATMOSFÉRICO / LIVRE (`Livre` — padrão):
+   - Arco solar estilizado com slider de horário de `06:00` às `22:00`
+     (padrão `15:30`, ~37° de elevação), luz quente no amanhecer/fim de tarde e
+     acendimento automático das luminárias ao anoitecer.
+
+2) MODO CARTA SOLAR REAL (`Carta Solar`):
+   - Cálculo astronômico NOAA/Spencer (`computeRealSolarPosition()`) retornando
+     **Azimute** e **Elevação Solar** em graus.
+   - Presets de cidade: `Umuarama - PR (-23.76, -53.32)`, `Curitiba - PR
+     (-25.43, -49.27)`, `São Paulo - SP (-23.55, -46.63)`, `Brasília - DF
+     (-15.79, -47.88)` + campos manuais de Latitude/Longitude.
+   - Presets de data astronômica: Solstício de Verão (`21/12`), Solstício de
+     Inverno (`21/06`), Equinócio (`21/03`) + seletor de data.
+   - Slider de hora (`05:00` às `19:00`), ângulo do Norte (`0°` a `360°`),
+     leitura discreta `Az XX.X° · El XX.X°` e botão **Arco solar** para
+     exibir/ocultar o heliodon 3D (`createSolarArcHelper()`).
+   - Marcador `NORTE_`: detecta automaticamente objetos com prefixo `NORTE_` no
+     `.glb` (por rotação do eixo verde `+Y` do SketchUp / `-Z` no glTF ou
+     ângulo explícito como `NORTE_45`), oculta o marcador e calibra o Norte.
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS (SKETCHUP -> THREE.JS)
+--------------------------------------------------------------------------------
+- `MAT_GRAMA`: piso base fosco + até 12.000 micro-tufos finos e baixos (~32% de
+  escala, agrupados em pequenos tufos) via `MeshSurfaceSampler` +
+  `InstancedMesh` com manchas verde-oliva/verde-musgo, vento em shader de
+  vértice e `receiveShadow = true` / `castShadow = false` para alto FPS.
+- `MAT_TERRENO`: relevo com sombras; quando existe `MAT_AGUA`, escurece o
+  albedo e reduz rugosidade (`~0.24`) perto/abaixo da cota Y da água + espalha
+  até 320 seixos pequenos e médios encaixados no solo e até 240 tufos esparsos
+  de juncos/vegetação marginal agrupados em moitas na linha úmida (com vento).
+- `MAT_AGUA`: `MeshPhysicalMaterial` reflexivo (`clearcoat: 0.88`, `opacity:
+  0.78`, `DoubleSide`, `depthWrite: false`), `normalMap` procedural animado e
+  ondulação apenas nas faces horizontais superiores (mantendo a secção lateral
+  alinhada na borda do corte).
+- `MAT_PEDRA` / `PEDRA_`: deformação orgânica estanque nas vértices, texturas
+  procedurais de granito (`map`, `bumpMap`, `roughnessMap`), musgo sutil nas
+  faces superiores e base úmida próxima à água.
+- `MAT_CORTE_SOLO`: UVs horizontais automáticas + textura procedural e `bumpMap`
+  em 5 camadas estratigráficas, alternável entre **"Perfil geológico"** e
+  **"Base lisa"** (`#3b3d41`, tecla `G`).
+- `MAT_COPA` / `COPA_`: folhagem fosca com balanço de vento ponderado pela
+  altura da copa.
+- `MAT_TRONCO`: textura procedural vertical fibrosa de casca + `bumpMap`.
+- `MAT_LUZ_QUENTE` e `MAT_LUZ_FRIA` / `LUZ_`: emissivos que acendem ao
+  anoitecer + `PointLight`s agrupadas (até 4 quentes / 3 frias).
+- `MAT_FUMACA` / `FUMACA_`: oculta o marcador e gera partículas suaves de
+  fumaça subindo e derivando com o vento.
+- `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`: acabamento acetinado-fosco e material
+  dedicado `whiteScaleMaterial` em Maquete Branca.
+- `NORTE_`: calibração automática do Norte verdadeiro na Carta Solar Real.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, VIDA NA CENA, ATALHOS E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário, Clima/Vento (`Calmo` / `Brisa` / `Vento` — `V`), Corte de solo (`G`),
+  Maquete branca (`M`), Ficha técnica recolhível e bando leve de 7 aves
+  (`createBirdFlock()`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` a cada mudança
+     de materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção do marcador `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

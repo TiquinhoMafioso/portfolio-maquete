@@ -1,0 +1,144 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V04)
+================================================================================
+Versão: V04
+Data: 04/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V04 (em relação à V03):
+- Transição mista e orgânica entre `MAT_GRAMA`, `MAT_TERRENO` e `MAT_AGUA`:
+  * Adicionado ruído espacial multi-oitava em X/Z (`organicNoise2D`) e campo de
+    proximidade da borda de grama (`grassProx` em `buildSiteHydrologyData()`).
+  * Parte dos tufos de `MAT_GRAMA` (até ~2.200 instâncias dentro do teto de
+    12.000) avança gradual e irregularmente sobre as bordas adjacentes de
+    `MAT_TERRENO` para quebrar linhas retas/cortes duros, reduzindo a escala
+    conforme se aproxima de `MAT_AGUA`.
+  * Distribuição de seixos e juncos em `scatterShorelineDetails()` modulada por
+    ruído espacial em X/Z, criando bolsões naturais variados na margem úmida.
+  * Espuma de margem em `MAT_AGUA` refinada com quebra orgânica multifrequência
+    (`macroShorePatch`, `microShoreBreak` e `lacyPattern`) gerando bordas
+    irregulares/fragmentadas em vez de uma faixa branca contínua artificial.
+- Alinhamento estratigráfico de `MAT_CORTE_SOLO` ao relevo real do topo:
+  * Substituída a projeção por altura global fixa por `prepareSoilCutReliefGeometry()`
+    (atributo por vértice `aLocalTopY` com a cota real do topo do relevo em
+    cada coluna da parede de corte) + shader por pixel
+    `createSoilCutGeologicalMaterial(cutMinY, refCutHeight)`.
+  * As 5 camadas (grama/raízes, solo orgânico, faixa intermediária, cascalho e
+    rocha base) acompanham o relevo real em colinas, encostas, vales e paredes
+    anguladas sem desalinhamento nem esticamento excessivo, mantendo a
+    alternância **"Perfil geológico" / "Base lisa"** funcionando normalmente.
+- Sincronização automática de `LISTA_MATERIAIS_SKETCHUP.txt` e criação de
+  `Versões/V04.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rota
+  `/api/models` + arquivos estáticos).
+  Comando: powershell -ExecutionPolicy Bypass -File .\server.ps1 -Port 8080
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI, sidebar, ficha técnica, Carta Solar e dock
+├── styles.css                   # Estilo minimalista responsivo + modo noturno
+├── app.js                       # Three.js, shaders triplanares, água viva,
+│                                # solo alinhado ao relevo, Carta Solar e UI
+├── models.json                  # Catálogo curado + fichaTecnica + fallback
+├── server.ps1                   # Servidor HTTP local com /api/models
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Versões/                     # Histórico automático de versões
+│   ├── V01.txt
+│   ├── V02.txt
+│   ├── V03.txt
+│   └── V04.txt                  # Este resumo técnico do estado atual (V04)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75),
+  `shadow.mapSize = 2048x2048`, `PCFSoftShadowMap`, `fitSunShadowCamera()`
+  ajustado ao `Box3`, `HemisphereLight` fria (`#d4e2f6` / `#898c92`, 0.58),
+  `RoomEnvironment` (`0.28`), `ShadowMaterial` no plano de chão (`y = -0.003`),
+  degradê dinâmico de estúdio (`createStudioBackdrop()`) e `THREE.FogExp2`.
+
+--------------------------------------------------------------------------------
+4. SISTEMA DE ILUMINAÇÃO SOLAR (2 MODOS) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Modo Atmosférico / Livre (`Livre`, padrão): horário `06:00`–`22:00`, luz
+  quente no amanhecer/entardecer, névoa e acendimento noturno automático.
+- Modo Carta Solar Real (`Carta Solar`): cálculo astronômico NOAA/Spencer de
+  **Azimute** e **Elevação Solar**, presets de cidade (`Umuarama - PR`,
+  `Curitiba - PR`, `São Paulo - SP`, `Brasília - DF`) + Lat/Lon manuais,
+  presets de Solstício/Equinócio + seletor de data, horário `05:00`–`19:00`,
+  ângulo do Norte (`0°`–`360°`, calibrado automaticamente por `NORTE_` no `.glb`),
+  leitura `Az · El` ao vivo e botão **Arco solar** (`createSolarArcHelper()`).
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_GRAMA`: piso base fosco + até 12.000 micro-tufos baixos (~32% de escala,
+  agrupados em pequenos tufos) via `MeshSurfaceSampler` + `InstancedMesh` com
+  manchas verde-oliva/musgo, vento em vértice e transição orgânica irregular
+  avançando sobre as bordas adjacentes de `MAT_TERRENO` (com redução gradual
+  perto da água).
+- `MAT_TERRENO`: projeção triplanar em mundo (`createTerrainTextures`: albedo,
+  bump e roughness sem esticamento em encostas/paredões), umidade pela cota
+  local da água (`waterLevelTexture`) + distribuição mista por ruído espacial
+  de até 320 seixos pequenos/médios enterrados e até 240 tufos esparsos de
+  juncos na margem úmida local.
+- `MAT_AGUA`: água viva com brilho difuso, micro-ondas em duas direções no
+  fluxo rio abaixo, gradiente raso azul-esverdeado para azul profundo,
+  transparência controlada, espuma branca irregular/fragmentada nas margens,
+  espuma ao redor de pedras (`MAT_PEDRA`/`PEDRA_`) e em quedas/degraus (estrias
+  verticais + base aerada), e bordas de corte travadas (`aCutBorder`).
+- `MAT_PEDRA` / `PEDRA_`: deformação orgânica estanque, projeção triplanar de
+  rocha/granito (`map`, `bumpMap`, `roughnessMap`) sem esticar em paredões,
+  musgo sutil no topo e base úmida pela cota local da água.
+- `MAT_CORTE_SOLO`: atributo `aLocalTopY` + shader estratigráfico por pixel
+  alinhado ao relevo real do topo em colinas, encostas, vales e paredes
+  anguladas (5 camadas com `bumpMap`), alternável entre **"Perfil geológico"**
+  e **"Base lisa"** (`G`).
+- `MAT_COPA` / `COPA_`: folhagem fosca com balanço de vento ponderado pela altura.
+- `MAT_TRONCO`: textura procedural vertical de casca + `bumpMap`.
+- `MAT_LUZ_QUENTE` e `MAT_LUZ_FRIA` / `LUZ_`: emissivos noturnos + `PointLight`s.
+- `MAT_FUMACA` / `FUMACA_`: emissor leve de partículas de fumaça com deriva ao vento.
+- `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`: acabamento arquitetônico acetinado-fosco.
+- `NORTE_`: calibração automática do Norte verdadeiro na Carta Solar Real.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, VIDA NA CENA E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário, Clima/Vento (`Calmo` / `Brisa` / `Vento` — `V`), Corte de solo (`G`),
+  Maquete branca (`M`), Ficha técnica recolhível e bando leve de 7 aves.
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

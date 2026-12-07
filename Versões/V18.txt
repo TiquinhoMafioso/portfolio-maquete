@@ -1,0 +1,186 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V18)
+================================================================================
+Versão: V18
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V18 (em relação à V17):
+- Refatoração completa do sistema de controle solar (`index.html`, `styles.css`,
+  `app.js`, `models.json`) separando os controles públicos dos parâmetros de
+  curadoria (`?dev=1`) e adicionando arraste interativo 3D do Sol e da Lua em
+  ciclo contínuo de 24 horas:
+  * Arraste interativo 3D do Sol e da Lua (`createSolarArcHelper`,
+    `handleCelestialPointerDown/Move/Up` com `THREE.Raycaster`):
+    - Esfera luminosa do Sol (com halo dourado) de dia e esfera prateada da Lua
+      (com halo frio) à noite, cada uma com esfera invisível de colisão generosa
+      para clique confortável, cursor `grab` no hover e `grabbing` no arraste.
+    - `pointerdown` registrado na fase de captura (`{ capture: true }`) antes do
+      `OrbitControls`, desativando `controls.enabled = false` durante o arraste
+      do astro e reativando no `pointerup`/`pointercancel`/`lostpointercapture`
+      (sem interferir na câmera nem disparar cliques acidentais na água).
+    - Projeção contínua do raio do ponteiro sobre o círculo 3D completo de 24h
+      (amostragem de 192 pontos + interpolação sub-amostra) da curva real da
+      Carta Solar para a data/localização/Norte ativos, atualizando em tempo
+      real o relógio (`00:00`–`24:00`), `Az · El`, badge `Dia / Noite` e toda a
+      iluminação da cena.
+    - **Ciclo contínuo Sol ↔ Lua (00:00–24:00)**: ao cruzar o horizonte
+      (`el <= 0°`), o Sol dá lugar suavemente à Lua em trajetória noturna
+      antipodal (`az + 180°`, `-el`), com luz direcional prateada suave, sombras
+      noturnas sutis, céu/fog noturno e acendimento automático de
+      `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` e faróis dos veículos. Continuar o
+      arraste atravessa o amanhecer trazendo o Sol de volta sem travar em `00:00`
+      ou `24:00`.
+    - A esfera interativa do Sol/Lua (`orbsGroup`) permanece sempre visível e
+      arrastável mesmo quando as linhas completas do heliodon (`linesGroup`:
+      bússola, solstícios, arcos diurno/noturno e raio) estiverem ocultas pelo
+      botão **Arco solar** ou no modo **Livre**.
+  * Menu solar público simplificado (`#solar-panel`):
+    - Mantém apenas controles de visitante: badge `Dia / Noite`
+      (`#solar-phase-badge`), leitura ao vivo `Az XX.X° · El XX.X°`, legenda
+      somente leitura da localização configurada (`#solar-location-readonly`) e
+      fuso (`#solar-status-note`), presets de data (`Verão 21/12`,
+      `Inverno 21/06`, `Equinócio 21/03`) + `<input type="date">`, slider de
+      horário completo `00:00`–`24:00` (`#solar-time-slider`) sincronizado
+      bidirecionalmente com o dock (`#time-slider`) e o arraste 3D, dica de
+      arraste na cena e botão **Arco solar**.
+    - Removidos do menu público todos os campos editáveis de **Cidade**,
+      **Latitude**, **Longitude** e **Norte do projeto**.
+  * Localização e Norte exclusivos do Modo Dev (`?dev=1`) e persistência:
+    - Controles editáveis de **Cidade** (`#solar-city`), **Latitude**
+      (`#solar-lat`), **Longitude** (`#solar-lon`) e **Norte do projeto**
+      (`#solar-north-slider`, `#solar-north-badge`, `#solar-north-value`)
+      movidos exclusivamente para `#dev-panel` sob a seção
+      **"Localização e Norte (Carta Solar)"**.
+    - Novas chaves persistidas em `config` no `models.json` via
+      `POST /api/save-config` e **Copiar JSON**:
+      * `cidade`: chave do preset (`umuarama`, `curitiba`, `saopaulo`, `brasilia`)
+        ou `custom`
+      * `latitude`: número (`-90` a `90`)
+      * `longitude`: número (`-180` a `180`)
+      * `norteGraus`: número inteiro `0`–`359` (ou `null` para herdar o marcador
+        `NORTE_` do `.glb`)
+    - No link público (`/` sem `?dev=1`), os valores salvos de `cidade`,
+      `latitude`, `longitude` e `norteGraus` (ou `NORTE_` do `.glb`) são
+      aplicados automaticamente ao carregar o projeto sem permitir edição pelo
+      visitante.
+- Criação automática de `Versões/V18.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos).
+  * Link Público: `http://localhost:8080/`
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública limpa + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .dev-panel
+├── app.js                       # Three.js, Sol↔Lua 24h arrastável, Carta Solar,
+│                                # nuvens volumosas, MAT_CAMINHO, tráfego/pedestres/
+│                                # animais, modo ?dev=1, árvores, vias, água e grama
+├── models.json                  # Catálogo curado + fichaTecnica + config (incl. local/Norte)
+├── server.ps1                   # Servidor HTTP local (/api/models, /api/save-config)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V18)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica e config
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75) e
+  prateada lunar à noite (`#9ab8e8`, 0.62–0.84), `shadow.mapSize = 2048x2048`,
+  `PCFSoftShadowMap`, `fitSunShadowCamera()` ajustado ao `Box3`,
+  `HemisphereLight`, `RoomEnvironment`, `ShadowMaterial` no plano de chão
+  (`y = -0.003`), degradê dinâmico de estúdio (`createStudioBackdrop()`),
+  `THREE.FogExp2` e nuvens cúmulo volumosas sincronizadas com a atmosfera
+  (`createCloudSystem()`).
+
+--------------------------------------------------------------------------------
+4. SISTEMA SOLAR CONTÍNUO 24H (SOL ↔ LUA) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Cálculo astronômico NOAA/Spencer em ciclo contínuo `00:00`–`24:00`:
+  * Dia (`el > 0°`): Sol dourado, iluminação e sombras solares reais conforme
+    latitude, longitude, data e Norte do projeto.
+  * Noite (`el <= 0°`): Lua prateada na trajetória noturna antipodal, luz lunar
+    fria suave, névoa/céu noturno e acendimento automático de `MAT_LUZ_QUENTE`,
+    `MAT_LUZ_FRIA` e faróis dos carros.
+- Arraste interativo 3D: o visitante pode clicar e arrastar diretamente a esfera
+  do Sol ou da Lua na viewport para percorrer as 24 horas continuamente.
+- Modo `Livre` vs. `Carta Solar`:
+  * `Livre`: mantém a viewport limpa (sem linhas do heliodon e com `#solar-panel`
+    fechado), preservando a esfera do Sol/Lua arrastável e o slider `00:00`–`24:00`.
+  * `Carta Solar`: abre o menu público (`#solar-panel`) com datas astronômicas,
+    seletor de data, slider `00:00`–`24:00`, leitura `Az · El`, badge `Dia/Noite`,
+    cidade somente leitura e toggle **Arco solar** (bússola, solstícios, arcos
+    diurno/noturno e raio de incidência).
+- Marcador `NORTE_` no `.glb`: detectado automaticamente ao carregar o modelo;
+  usado como padrão quando `config.norteGraus` for `null` e sobreposto quando o
+  desenvolvedor calibrar e salvar `norteGraus` no modo `?dev=1`.
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_CAMINHO`: trilha de terra batida triplanar (`#8a7056`–`#6b543f`, centro
+  compactado, borda orgânica FBM, `#dedad0` em Maquete Branca), com grafo de
+  navegação curvo/bifurcado, raycast vertical contínuo, pedestres e animais
+  estilizados low-poly (cães, raposas e cervos).
+- `MAT_ASFALTO` e `ROTA_CARRO_`: asfalto triplanar mundial e tráfego leve
+  estilizado (pivô `y = 0`, afastamento lateral proporcional à escala, faróis
+  noturnos, `escalaCarros`, `quantidadeCarros`, tecla `T`).
+- `MAT_CALCADA` e `ROTA_PEDESTRE_`: concreto claro / piso intertravado mundial
+  e pedestres articulados (`escalaPedestres`, `quantidadePedestres`).
+- `MAT_COPA_PINHEIRO` / `PINHEIRO_` e `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`:
+  coníferas com ramos pendentes vs. folhosas arredondadas.
+- `MAT_TRONCO` e `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`: casca escura fibrosa e
+  casca clara bétula/eucalipto em coordenadas de mundo.
+- `MAT_AGUA`, `MAT_GRAMA`, `MAT_TERRENO`, `MAT_PEDRA` / `PEDRA_`,
+  `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` /
+  `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, CURADORIA (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles públicos: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` (dock, painel solar e arraste 3D do Sol/Lua), Clima/Vento
+  (`V`), Corte de solo (`G`), Tráfego (`T`), Maquete branca (`M`), clique interativo
+  na água, Ficha técnica recolhível, nuvens cúmulo e aves.
+- Controles de curadoria (`?dev=1`): painel recolhível **Ferramentas Dev** com
+  interruptores em tempo real (incluindo **Nuvens** e **Animais**), **Escala urbana**
+  (vínculo 3 vias `vincularEscalaUrbana`), sliders de **Nuvens**, **Localização e
+  Norte (Carta Solar)** (`cidade`, `latitude`, `longitude`, `norteGraus`), presets
+  iniciais, **Salvar no projeto** (`POST /api/save-config`), **Copiar JSON** e
+  **Link público** (`/?projeto=...`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

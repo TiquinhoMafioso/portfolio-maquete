@@ -1,0 +1,805 @@
+================================================================================
+LISTA DE MATERIAIS E PREFIXOS — SKETCHUP -> THREE.JS (PORTFÓLIO 3D)
+================================================================================
+Arquivo sincronizado automaticamente com app.js (conforme regra em GEMINI.md).
+Última atualização: 06/12/2026
+
+Observação sobre nomenclatura no SketchUp:
+- Materiais semânticos: o app.js reconhece o nome exato (ex.: MAT_GRAMA) ou
+  variações com sufixo separado por "_", "." ou espaço (ex.: MAT_GRAMA_01),
+  sem diferenciar maiúsculas/minúsculas.
+- Prefixos de objeto: podem ser aplicados no nome do Grupo ou Componente no
+  SketchUp (ex.: PEDRA_01, PINHEIRO_01, COPA_Ipe, TRONCO_CLARO_Betula,
+  LUZ_Poste, FUMACA_Chamine, ESCALA_HUMANA_01, ROTA_CARRO_AvPrincipal,
+  ROTA_PEDESTRE_Passeio, NORTE_Projeto ou NORTE_45).
+- Ao carregar um modelo .glb, o console do navegador imprime a tabela com todos
+  os marcadores semânticos reconhecidos e os elementos procedurais gerados.
+
+--------------------------------------------------------------------------------
+1. MATERIAIS SEMÂNTICOS E PREFIXOS DE OBJETO (SKETCHUP)
+--------------------------------------------------------------------------------
+
+[Material semântico] MAT_GRAMA
+- Nome exato: MAT_GRAMA (módulo ES nativo js/grass.js)
+- Onde aplicar no SketchUp: Superfícies de gramados, canteiros verdes e áreas
+  gramadas (faces voltadas para cima).
+- Efeito gerado no Three.js:
+  * Usa o shader unificado de transição em coordenadas mundiais
+    (createSeamlessGroundMaterial com ruído FBM 4 oitavas em vWorldPos.xz/y e
+    campo contínuo grassBlend), com base verde-musgo/terrosa enriquecida
+    (enrichMossGroundColor, ancorada em #3b5723 com subtons terrosos para
+    evitar verde-pastel pálido entre os tufos), misturando organicamente com
+    MAT_TERRENO, MAT_CAMINHO e margens úmidas de MAT_AGUA — eliminando linhas
+    geométricas duras entre faces do SketchUp.
+  * Geometria de tufos arejados de lâminas finas e curvadas
+    (js/grass.js — createGrassTuftGeometry): cada lâmina possui 3 segmentos
+    verticais com largura base reduzida (~60% mais fina, afinamento acentuado
+    do meio até pontas delicadas, 5 triângulos/lâmina) e micro-deslocamento
+    radial na base com alturas e inclinações independentes, espalhando até
+    19.000 tufos base (9 fios finos por tufo) + até 3.600 moitas altas (10 fios
+    finos arqueados) + bordas de caminho (7 fios finos) via MeshSurfaceSampler
+    + InstancedMesh, com micro-estabilização de espessura por distância da
+    câmera (aBladeSide) para evitar aliasing/cintilação à distância e oclusão
+    suavizada de raiz (rootAO 0.84–1.0).
+  * Feathering natural de borda: reduz gradualmente altura e densidade junto a
+    MAT_CAMINHO, MAT_CALCADA e MAT_ASFALTO (campo de distância 2D em XZ),
+    troncos de árvores (preservando solo exposto) e margens de MAT_AGUA (via
+    waterBankData.sampleBankDistAt e cota waterY).
+  * Shader pictórico ensolarado (createPainterlyGrassMaterial):
+    - Normais suavizadas para cima (mix(terrainNormal, bladeNormal, 0.25)
+      preservada nos dois lados das lâminas), eliminando sombras pretas duras
+      entre folhas e entregando acabamento aveludado.
+    - Gradiente raiz-ponta em espaço linear: base verde-oliva/musgo escuro com
+      oclusão de raiz (#2f4720–#3d5a26, fundida ao terreno MAT_GRAMA) até meio
+      verde-folha vibrante (#5c902c–#7fb238) e pontas verde-limão/douradas
+      (#9ec940–#b8d64c), com variação sutil por instância, por lâmina e por
+      manchas FBM mundiais.
+    - Translucidez solar (Subsurface Scattering) ligada ao ciclo real de 24h
+      (uSunDir, uSunWarmth, uGoldenFactor, uNightFactor): pontas verde-amarelado
+      quentes de dia, douradas no pôr do sol e azul-esverdeadas suaves à noite.
+    - Ondas contínuas de vento (vHeight * vHeight, mantendo a raiz fixa e
+      conservando o arco) sincronizadas com sharedAnimUniforms e clima (V).
+  * Controles em tempo real no painel ?dev=1 (salvos em projeto.json /
+    models.json): Altura da grama (alturaGrama 0.35x–1.80x via uniform GPU
+    uGrassHeightScale) e Densidade da grama (densidadeGrama 40%–100% via
+    InstancedMesh.count em pool embaralhado), além do recolhimento automático
+    quando as Curvas de Nível (C) estão ativas (ocultarGramaCurvas).
+  * Canteiros orgânicos de flores silvestres (Procedural_MAT_GRAMA_Wildflowers,
+    ~1.840 flores no padrão 1.0x, pool até 4.600 para densidadeFlores 0.0–2.5
+    em tempo real no ?dev=1): geometria leve com caule fino + 4 pétalas
+    (createWildflowerGeometry em js/grass.js), agrupadas por ruído espacial em
+    manchas/canteiros naturais evitando calçadas, asfalto, caminhos e água,
+    balançando sincronizadas com o vento e registrando flowerPatches.
+  * Borboletas estilizadas (createButterflySystem): 10 a 18 borboletas com asas
+    articuladas sobrevoando as manchas floridas (flowerPatches) sincronizadas
+    com a elevação solar e controláveis via borboletas no ?dev=1 / models.json.
+  * Vagalumes noturnos sutis (js/grass.js — Procedural_MAT_GRAMA_Fireflies):
+    nuvem única de partículas (THREE.Points + ShaderMaterial aditivo, 1 draw
+    call, 35 a 70 vagalumes proporcionais à área de MAT_GRAMA pairando entre
+    0,08 e 0,45 unidades acima do gramado), com sprite circular macio
+    (núcleo #f4ff9e + halo #b8f24e), piscada assíncrona irregular (aPhase,
+    aSpeed, aSize) e voo errático suave sincronizado com o vento. Transição
+    automática no ciclo 24h: invisíveis de dia (el > 4°, visible = false),
+    fade suave no entardecer/amanhecer (4° a -4°) e brilho delicado à noite
+    (el <= -4°); ocultos automaticamente em Curvas de Nível (C) e Maquete
+    Branca.
+  * Solo exposto / terra orgânica automática na base de árvores
+    (extractTreeBaseSoilData -> DataTexture Float RGBA até 128 troncos):
+    detecta automaticamente cada tronco (MAT_TRONCO, MAT_TRONCO_CLARO /
+    TRONCO_CLARO_) e gera manchas irregulares de húmus (#5f4a37 a #786149),
+    raleando os tufos e moitas em sincronia.
+  * Modo Maquete Branca (dormente quando ENABLE_WHITE_MODEL = false): malha
+    base assume whiteModelMaterial (sem coloração marrom sob árvores via
+    uClayMode); tufos base, moitas altas, grama de borda e flores assumem
+    whiteMeadowMaterial com paleta neutra por instância (clayInstanceColors);
+    borboletas são ocultadas automaticamente.
+
+[Material semântico] MAT_GRAMA_PARQUE
+- Nome exato: MAT_GRAMA_PARQUE (módulos js/grass.js + js/scaleFigures.js)
+- Onde aplicar no SketchUp: Gramados de parques públicos, praças e áreas verdes
+  destinadas à permanência e lazer sobre a grama (onde se deseja habilitar
+  opcionalmente escalas humanas de parque; lotes vazios e canteiros comuns
+  continuam usando MAT_GRAMA).
+- Efeito gerado no Three.js:
+  * Visualmente 100% idêntico a MAT_GRAMA em todos os sistemas: compartilha o
+    mesmo shader de terreno (createSeamlessGroundMaterial), a mesma paleta base
+    verde-musgo enriquecida, grama fina instanciada (js/grass.js), flores
+    silvestres, vagalumes noturnos, borboletas, solo exposto automático sob
+    troncos e Curvas de Nível (js/contours.js) — garantindo transição
+    totalmente invisível quando MAT_GRAMA e MAT_GRAMA_PARQUE se encostam.
+  * Diferença comportamental exclusiva: somente superfícies com
+    MAT_GRAMA_PARQUE podem receber as escalas humanas de lazer/permanência em
+    estilo croqui/nanquim (js/scaleFigures.js — createParkLeisureSystem),
+    controladas de forma opcional no painel ?dev=1 pelo interruptor "Pessoas na
+    grama (parque)" (pessoasParque, padrão false) e pelo slider "Quantidade no
+    parque" (quantidadeParque, 4 a 30, padrão 12), acompanhando a escala humana
+    global (escalaPedestres) e salvas no projeto.json / models.json.
+  * Arquétipos de lazer em croqui/nanquim (#faf9f6 + contorno #1b1b1b,
+    billboarding cilíndrico no eixo Y, sombra real recortada e reação ao ciclo
+    24h): pessoa sentada lendo sobre manta, casal/amigos em piquenique com
+    cesta, dupla relaxando na esteira, pessoa praticando alongamento/yoga,
+    crianças brincando com bola e pessoa interagindo/brincando com cachorro,
+    com micro-animações coerentes a cada pose (pivô no chão y = 0).
+  * Posicionamento inteligente: amostra apenas trechos planos/suaves
+    (normal.y > 0.88), mantendo afastamento seguro de MAT_AGUA, MAT_ASFALTO,
+    MAT_CAMINHO, MAT_CALCADA, troncos de árvores e outros grupos; prioriza
+    pontos sob sombra de copas para figuras sentadas/piquenique e achata em
+    tempo real as lâminas de grama sob os pontos sentados (uParkClearZones em
+    js/grass.js) para a grama nunca atravessar o rosto de quem está sentado.
+  * Modo Maquete Branca (dormente): comportamento idêntico a MAT_GRAMA, com as
+    escalas de lazer recebendo tintura neutra #d8d5ce.
+
+[Material semântico] MAT_TERRENO
+- Nome exato: MAT_TERRENO
+- Onde aplicar no SketchUp: Malha do relevo/solo base do terreno, encostas,
+  taludes, margens e fundos de lagos/rios/cachoeiras.
+- Efeito gerado no Three.js:
+  * Compartilha o shader unificado createSeamlessGroundMaterial com projeção
+    triplanar em coordenadas de mundo (createTerrainTextures: map, bumpMap por
+    derivadas de tela e roughnessMap sem esticamento em declives/paredões) e
+    mistura orgânica via ruído FBM 4 oitavas com MAT_GRAMA e tons de areia/solo
+    orgânico, apagando divisões geométricas duras.
+  * Quando existe MAT_AGUA na cena, lê o campo simétrico de distância às duas
+    margens (buildWaterBankField -> DataTexture 192x192 distorcida por ruído
+    FBM em coordenadas mundiais) combinado à cota local da água para convergir
+    exatamente para o tom de solo úmido de margem (#6d5841 a #564431 com
+    granulação fina e rugosidade ~0.52–0.60) junto à costura de contato com
+    MAT_AGUA (desativado automaticamente no modo Maquete Branca via uClayMode).
+  * Espalha de forma guiada diretamente sobre a costura nas duas margens
+    (raycast sobre o relevo e fallback na borda rasa de MAT_AGUA quando o
+    terreno possui recorte sob o canal, nunca em fileira uniforme):
+    - Até 620 seixos/pedras de rio pequenos e médios (Procedural_Shore_Pebbles),
+      com ~62% posicionados exatamente sobre a costura úmida e lâmina rasa e
+      ~38% parcialmente embutidos na margem úmida.
+    - Touceiras espaçadas de vegetação ciliar atravessando a costura água-terra
+      nas duas margens (metade na terra molhada, metade na lâmina rasa, com
+      vãos naturais entre grupos): até 440 touceiras arqueadas de juncos
+      (Procedural_Shore_Reeds, createReedGeometry, 7 lâminas curvas
+      multi-segmento) e até 170 grupos de taboas (Procedural_Shore_Cattails,
+      createCattailGeometry, caules verde-oliva + folhas estreitas + espiga
+      cilíndrica marrom-avermelhada no topo), ambas animadas pelo vento
+      sincronizado (attachWindShader).
+  * Modo Maquete Branca: terreno assume whiteModelMaterial (sem escurecimento
+    úmido); seixos assumem whitePathStoneMaterial e juncos/taboas assumem
+    whiteMeadowMaterial com paletas neutras por instância (clayInstanceColors).
+
+[Material semântico] MAT_AGUA
+- Nome exato: MAT_AGUA (módulo ES nativo js/water.js)
+- Onde aplicar no SketchUp: Volume ou lâmina de espelhos d'água, rios, calhas
+  inclinadas, degraus/quedas d'água e face lateral/frontal de corte de água na
+  borda da maquete.
+- Efeito gerado no Three.js:
+  * MeshPhysicalMaterial cristalino e translúcido (roughness base 0.08–0.10 na
+    superfície, clearcoat 0.52, side: DoubleSide, depthWrite: false) sem
+    repetição em grade, sem listras paralelas e sem aspecto opaco/leitoso.
+  * Fusão orgânica opaca de solo úmido nas duas margens (sem fade alpha -> 0):
+    - buildWaterBankField() extrai automaticamente todas as arestas de margem
+      horizontais de MAT_AGUA (excluindo as bordas externas de corte de
+      diorama) e rasteriza uma DataTexture 192x192 de distância simétrica às
+      duas margens (funciona mesmo em malhas retas de 2 triângulos do SketchUp).
+    - A distância à margem é fortemente distorcida por ruído FBM multi-oitava em
+      coordenadas mundiais (vWorldPos.xz), transformando a linha poligonal reta
+      em uma margem sinuosa natural.
+    - Na faixa externa junto à aresta (rawBankDist -> 0), mantém alpha = 1.0 e
+      funde 100% para textura procedural de terra úmida (#6d5841 a #564431 com
+      granulação fina, clearcoat zerado e rugosidade ~0.44–0.62), casando
+      exatamente com a borda de MAT_TERRENO/MAT_GRAMA para apagar a emenda sem
+      jamais vazar o fundo cinza do estúdio (sem afetar as faces verticais de
+      corte lateral abs(vWorldNormal.y) < 0.35).
+    - Aplica apenas um filete ultra-fino, descontínuo e sutil de brilho/espuma
+      (opacidade <= 0.35, #eef9fa, quebrado por ruído fino) exatamente sobre a
+      curva orgânica onde a água encontra a terra molhada (além de espuma
+      orgânica ao redor de pedras MAT_PEDRA / PEDRA_ e em quedas internas).
+  * Profundidade por absorção de cor simétrica em espaço linear: logo para
+    dentro da linha sinuosa de terra molhada, transiciona suavemente de água
+    rasa cristalina (mistura de leito úmido com turquesa #387f89) para o
+    azul-petróleo rico do canal central (#1d6876 a #144f5e, alpha ~0.80–0.90),
+    nunca opaco leitoso nem acinzentado.
+  * Cáusticas bem visíveis nas áreas rasas com atenuação suave na borda extrema:
+    rede orgânica de Voronoi animada em 2 escalas rotacionadas
+    (waterVoronoiCaustic, sem padrão de grade) destacando filetes luminosos
+    sobre o fundo claro perto das margens e suavizando antes do contato extremo
+    com a terra, modulada pela luz solar ao longo do ciclo 24h.
+  * 3 camadas de micro-normais não-alinhadas (0°, +32° e -24° com domain warp
+    FBM), reflexo Fresnel suave do céu/ambiente em ângulos rasos e brilhos
+    especulares sutis do Sol/Lua (quente/dourado no entardecer, prateado à noite).
+  * Corte frontal/lateral translúcido de diorama (faces verticais com
+    abs(normal.y) < 0.35 nas bordas de corte detectadas via aCutBorder +
+    métricas exatas de coluna aCutMetrics):
+    - Degradê vertical translúcido (turquesa claro #52c2ca no topo -> #1c7d8a
+      meio -> #0f4756 junto ao leito de terra/pedra, adaptado ao ciclo 24h).
+    - Linha de menisco superior fina e luminosa (#d8f6f8) acompanhando com
+      precisão o recorte da superfície da água.
+    - Raios de luz diagonais animados (god rays) descendo do menisco em direção
+      ao fundo, inclinados dinamicamente conforme a direção real do Sol (uSunDir).
+    - Micropartículas / bolhas sutis (waterCutMicroBubbles) flutuando lentamente
+      dentro do volume do corte vertical.
+  * Ondulação de vértices em 3 direções não-alinhadas travada a zero em
+    aCutBorder para manter a seção lateral alinhada ao corte.
+  * Impacto interativo ao clicar na água (js/water.js + js/audio.js):
+    - Raycaster no pointerup (< 5 px), até 8 impactos simultâneos (uRipples[8]),
+      ondas concêntricas com elevação física, distorção de reflexo, anel de
+      espuma, splash de 22 gotículas parabólicas e áudio posicional 3D
+      (playWaterSplash) + âncoras espaciais de correnteza.
+  * Modo Maquete Branca: substituído por waterSystem.whiteWaterMaterial
+    (translúcido neutro #cbd5df, opacity 0.58, side: DoubleSide), preservando
+    ondas concêntricas, anel de espuma off-white e respingo de gotículas.
+
+[Material semântico / Prefixo] MAT_PEDRA / PEDRA_
+- Nome exato / prefixo: Material MAT_PEDRA ou Grupo/Componente com prefixo PEDRA_
+- Onde aplicar no SketchUp: Rochas, blocos de pedra paisagísticos, paredões
+  rochosos, muros de pedra ou afloramentos próximos/dentro da água.
+- Efeito gerado no Three.js:
+  * Deformação orgânica leve e estanque nas vértices (sem abrir frestas entre
+    faces do SketchUp) + recomputação de normais.
+  * Projeção triplanar em coordenadas de mundo com texturas procedurais de
+    rocha/granito (createRockTextures: albedo, bumpMap por derivadas de tela e
+    roughnessMap), acompanhando declives acentuados e paredões sem esticamento.
+  * Shader em coordenadas de mundo: musgo verde-oliva sutil nas faces
+    superiores e escurecimento com brilho úmido (roughness ~0.20) na base
+    próxima/abaixo da cota local de MAT_AGUA (e paredões úmidos de quedas).
+  * Modo Maquete Branca: substituído por whiteModelMaterial.
+
+[Material semântico] MAT_CORTE_SOLO
+- Nome exato: MAT_CORTE_SOLO
+- Onde aplicar no SketchUp: Faces laterais verticais ou anguladas do corte/seção
+  da base da maquete topográfica.
+- Efeito gerado no Three.js:
+  * Calcula a cota real local do topo do relevo em cada coluna da parede de
+    corte (prepareSoilCutReliefGeometry -> atributo aLocalTopY) e projeta as
+    coordenadas horizontais e verticais por pixel em shader
+    (createSoilCutGeologicalMaterial), alinhando as camadas estratigráficas ao
+    relevo real do topo da maquete (colinas, encostas e vales) sem esticamento
+    excessivo nem desalinhamento constante.
+  * Modo "Perfil geológico" (padrão): aplica textura procedural + bumpMap por
+    derivadas de tela (createSoilCutTextures) em 5 camadas contínuas — grama e
+    raízes rentes ao topo real, terra orgânica escura, faixa intermediária
+    argilosa, cascalho com seixos e rocha base fissurada.
+  * Modo "Base lisa": alternável pelo botão "Perfil geológico / Base lisa" na
+    barra inferior (ou tecla G), aplicando acabamento fosco liso grafite
+    (soilCutSmoothMaterial, #3b3d41, roughness 0.88).
+  * Modo Maquete Branca: substituído por whiteModelMaterial.
+
+[Material semântico / Prefixo] MAT_COPA_PINHEIRO / PINHEIRO_
+- Nome exato / prefixo: Material MAT_COPA_PINHEIRO ou Grupo/Componente com
+  prefixo PINHEIRO_ (mantendo MAT_TRONCO ou MAT_TRONCO_CLARO no tronco).
+- Onde aplicar no SketchUp: Cones ou volumes guia de pinheiros, ciprestes e
+  árvores coníferas.
+- Efeito gerado no Three.js:
+  * Oculta automaticamente a malha guia original do SketchUp (visible = false)
+    e preenche o volume via MeshSurfaceSampler + THREE.InstancedMesh (até
+    22.000 frondes/ramos instanciados) em camadas sobrepostas de ramos pendentes
+    inclinados suavemente para baixo e para fora a partir do eixo central,
+    simulando frondes e agulhas de conífera com silhueta cônica definida.
+  * Geometria leve de fronde arqueada em 3 planos cruzados (createPineFrondGeometry)
+    com textura procedural recortada de agulhas de pinheiro (createPineFrondTexture,
+    alphaTest 0.45, DoubleSide, castShadow = true e receiveShadow = true).
+  * Paleta verde-azulada mais fria (#264d40 no interior/base -> #366552 meio ->
+    #477d64 nas pontas externas), normais radiais suaves (aCanopyNormal) e
+    balanço de vento cadenciado e mais pesado concentrado nas pontas dos ramos.
+  * Respeita a cota base do cone original acima do solo para deixar o tronco
+    claramente visível na base.
+  * Modo Maquete Branca: aplica whitePineFoliageMaterial (com a mesma textura
+    de frondes de conífera) em degradê arquitetônico neutro (#e4e1d9 a #f2efe9),
+    preservando integralmente a silhueta cônica distinta das árvores frondosas.
+
+[Material semântico / Prefixo] MAT_COPA / MAT_COPA_FOLHOSA / COPA_
+- Nome exato / prefixo: Material MAT_COPA, Material MAT_COPA_FOLHOSA ou
+  Grupo/Componente com prefixo COPA_.
+- Onde aplicar no SketchUp: Esferas, domos, guarda-chuvas ou volumes
+  simplificados de copas de árvores frondosas/folhosas e arbustos (mantendo
+  MAT_TRONCO ou MAT_TRONCO_CLARO no tronco).
+- Efeito gerado no Three.js:
+  * Oculta automaticamente a malha guia original do SketchUp (visible = false)
+    e preenche o volume via MeshSurfaceSampler + THREE.InstancedMesh (até
+    28.000 aglomerados arredondados e orgânicos de folhas largas) com miolo
+    cheio (30%) e lóbulos externos orgânicos (70%) com pequenos vãos de luz.
+  * Geometria leve de 3 planos cruzados em ângulo com textura procedural densa
+    de 56 folhas largas recortadas (createFoliageClusterTexture, alphaTest 0.45,
+    DoubleSide, castShadow = true e receiveShadow = true).
+  * Normais suavizadas apontando para fora do centro da copa (aCanopyNormal,
+    sem inversão escura de face traseira), paleta verde-folha/oliva mais quente
+    (#4b7334 na sombra interna -> #6d9644 meio -> #8eb555 nas pontas iluminadas;
+    preservando tons não-verdes como ipês floridos) e tremular mais leve e vivo
+    no vento (Calmo / Brisa / Vento).
+  * Modo Maquete Branca: aplica whiteFoliageMaterial em degradê arquitetônico
+    neutro (#e4e1d9 a #f2efe9), preservando a silhueta frondosa arredondada.
+
+[Material semântico] MAT_TRONCO
+- Nome exato: MAT_TRONCO
+- Onde aplicar no SketchUp: Troncos e galhos escuros de árvores, pinheiros ou
+  madeira rústica de paisagismo.
+- Efeito gerado no Three.js:
+  * Aplica shader triplanar em coordenadas mundiais (createDarkBarkMaterial com
+    createBarkTextures: casca escura fibrosa vertical com map, bumpMap e
+    roughnessMap) sem esticamento em galhos, com leve escurecimento e maior
+    rugosidade na base próxima ao solo (castShadow = true, receiveShadow = true).
+  * Quando apoiado sobre MAT_GRAMA, sua base no solo (x, z) e espessura são
+    detectadas automaticamente (extractTreeBaseSoilData) para gerar manchas
+    orgânicas de terra/húmus exposto no shader de MAT_GRAMA e ralear os tufos
+    de grama ao redor do tronco (efeito desativado em Maquete Branca).
+  * Modo Maquete Branca: substituído por whiteTrunkMaterial (tom neutro
+    arquitetônico #e4e1d9).
+
+[Material semântico / Prefixo] MAT_TRONCO_CLARO / TRONCO_CLARO_
+- Nome exato / prefixo: Material MAT_TRONCO_CLARO ou Grupo/Componente com
+  prefixo TRONCO_CLARO_.
+- Onde aplicar no SketchUp: Troncos e galhos claros estilo bétula ou eucalipto
+  (ex.: árvores ornamentais, alamedas de eucalipto/bétula e bosques claros).
+- Efeito gerado no Three.js:
+  * Aplica shader triplanar em coordenadas mundiais (createLightBarkMaterial com
+    createLightBarkTextures: map, bumpMap e roughnessMap), impedindo esticamento
+    mesmo em galhos finos.
+  * Textura procedural de casca clara estilo bétula/eucalipto: base
+    branco-acinzentada/prateada (#d8d5ce), estrias horizontais escuras
+    (lenticelas), pequenas manchas/nós orgânicos e base mais escura e rugosa
+    junto às raízes (castShadow = true, receiveShadow = true).
+  * Quando apoiado sobre MAT_GRAMA, sua base no solo (x, z) e espessura são
+    detectadas automaticamente (extractTreeBaseSoilData) para gerar manchas
+    orgânicas de terra/húmus exposto no shader de MAT_GRAMA e ralear os tufos
+    de grama ao redor do tronco (efeito desativado em Maquete Branca).
+  * Modo Maquete Branca: substituído por whiteTrunkMaterial (tom neutro
+    arquitetônico #e4e1d9).
+
+[Material semântico / Prefixo] MAT_LUZ_QUENTE / LUZ_QUENTE_
+- Nome exato / prefixo: Material MAT_LUZ_QUENTE ou Grupo/Componente com nome
+  MAT_LUZ_QUENTE / prefixo LUZ_QUENTE_ (case-insensitive, módulo js/lighting.js).
+- Onde aplicar no SketchUp: Difusores de luminárias internas, arandelas,
+  balizadores ou tetos/janelas com iluminação arquitetônica quente (~2800K).
+- Efeito gerado no Three.js:
+  * Clusterização espacial 3D automática (extractSpatialClustersFromMesh):
+    mesmo quando várias luminárias são exportadas fundidas numa única malha
+    .glb, separa cada ponto de luz individualmente por componentes espaciais e
+    mescla apenas partes da mesma luminária.
+  * Material emissivo quente ~2800K (#ffd79a, toneMapped: false ao acender)
+    totalmente apagado de dia e com fade-in suave no crepúsculo/noite
+    controlado por intensidadeLuzes (0.3x–2.0x no ?dev=1).
+  * Halo óptico discreto (THREE.Sprite radial aditivo) em cada cluster +
+    PointLights quentes reais (#ffba68, decay 1.65, deslocadas ligeiramente
+    abaixo da luminária para não ficarem presas dentro da laje/parede, teto
+    global seguro de 12 PointLights ativas) banhando paredes, piso e vazando
+    suavemente através dos vidros (MAT_VIDRO / vidros transparentes próximos
+    mantêm transparência limpa e baixo envMapIntensity à noite).
+  * Modo Maquete Branca (dormente): substituído por whiteModelMaterial e luzes
+    noturnas/halos desativados.
+
+[Material semântico / Prefixo] MAT_LUZ_FRIA / LUZ_FRIA_ / LUZ_
+- Nome exato / prefixo: Material MAT_LUZ_FRIA, prefixo LUZ_FRIA_ ou
+  Grupo/Componente/Material com prefixo LUZ_ (case-insensitive, módulo
+  js/lighting.js, caso não possua MAT_LUZ_QUENTE).
+- Onde aplicar no SketchUp: Postes de rua, luminárias LED brancas (~5000K),
+  refletores de quadras ou fachadas com iluminação fria.
+- Efeito gerado no Three.js:
+  * Clusterização espacial 3D automática: separa automaticamente múltiplos
+    postes mesmo quando fundidos na mesma malha .glb.
+  * Material emissivo branco-frio intenso à noite (#dff0ff, toneMapped: false
+    quando aceso, apagado de dia) visível mesmo em vistas aéreas + halo óptico
+    suave (THREE.Sprite radial aditivo em cada poste) + PointLight deslocada
+    abaixo da cabeça do poste (-0.09 a -0.16 em Y para a haste/carcaça não
+    bloquear a luz) em branco-frio arquitetônico (#cfe6ff, decay 1.65) criando
+    poças de luz reais sobre a calçada (MAT_CALCADA) e pedestres abaixo.
+  * Controlado por intensidadeLuzes (0.3x–2.0x no ?dev=1, salvo no
+    projeto.json / models.json) e sincronizado com o ciclo solar de 24h.
+  * Modo Maquete Branca (dormente): substituído por whiteModelMaterial.
+
+[Material semântico / Prefixo] MAT_FUMACA / FUMACA_
+- Nome exato / prefixo: Material MAT_FUMACA ou Grupo/Componente com prefixo
+  FUMACA_
+- Onde aplicar no SketchUp: Pequena caixa, cilindro ou plano marcador no topo
+  de chaminés, churrasqueiras ou saídas de vapor/fumaça.
+- Efeito gerado no Three.js:
+  * Oculta a malha marcadora bruta e gera um emissor leve de partículas suaves
+    (THREE.Points + createSmokePuffTexture) subindo a partir do topo do
+    marcador e derivando conforme a intensidade do vento.
+
+[Material semântico / Prefixo] MAT_ESCALA_HUMANA / ESCALA_HUMANA_
+- Nome exato / prefixo: Material MAT_ESCALA_HUMANA ou Grupo/Componente com
+  prefixo ESCALA_HUMANA_
+- Onde aplicar no SketchUp: Figuras humanas 3D (kalungas/silhuetas de escala
+  arquitetônica).
+- Efeito gerado no Three.js:
+  * Acabamento arquitetônico clean papel-fosco (roughness 0.90, metalness 0.0;
+    mantém a cor do SketchUp se colorida, ou aplica branco-papel quente
+    #f6f4ee quando branco padrão para harmonizar com as escalas em croqui de
+    js/scaleFigures.js) com projeção de sombras.
+  * Modo Maquete Branca (dormente): substituído por whiteScaleMaterial
+    (cinza-quente #c9c6bf) para manter leitura sutil de escala humana.
+
+[Material semântico] MAT_ASFALTO
+- Nome exato: MAT_ASFALTO
+- Onde aplicar no SketchUp: Pistas de rolamento, ruas, avenidas, acessos
+  veiculares e estacionamentos asfaltados.
+- Efeito gerado no Three.js:
+  * Aplica shader triplanar em coordenadas mundiais (createAsphaltMaterial com
+    createAsphaltTextures: map, bumpMap por derivadas de tela e roughnessMap em
+    asfalto urbano fosco/granulado sem esticamento em malhas longas ou curvas),
+    com variação tonal FBM, micro-fissuras sutis, marcas longitudinais suaves de
+    desgaste de pneus alinhadas ao eixo principal da pista e receiveShadow = true.
+  * Extração automática 100% orgânica (sem exigir ROTA_CARRO_ no SketchUp —
+    ROTA_CARRO_ atua apenas como override opcional): usa o extrator unificado
+    extractOrganicSurfaceRoutes (Box3 real do asfalto, grade 144x144 de eixo
+    medial, grafo por componente conectado com duplo Dijkstra, detecção de
+    circuitos fechados/rotatórias, ramais T/X, extendTipToOuterEdge até a borda
+    real e resamplePolylineUniform) suportando ruas curvas, sinuosas e múltiplas
+    vias paralelas desconectadas (descartando micro-fragmentos).
+  * Tráfego contínuo bidirecional em mão direita (1 a 12 carros low-poly, padrão
+    4): metade percorre 0 -> 1 deslocada à direita do eixo central e metade
+    1 -> 0 à esquerda (afastamento proporcional à largura da pista e a
+    escalaCarros, sem invadir a calçada), distribuição estratificada em
+    [0.02, 0.98], velocidades coerentes (±8%) + guarda anti-ultrapassagem na
+    mesma faixa, fluxo contínuo sem vai-e-vem com fade suave de 6% nas bordas,
+    raycast vertical em MAT_ASFALTO (pivô y = 0) com inclinação de rampa (pitch),
+    faróis/halo noturno (el <= 0°), tecla T e sliders escalaCarros/quantidadeCarros.
+  * Modo Maquete Branca: substituído por whiteAsphaltMaterial (tom neutro
+    arquitetônico #d8d5cd, roughness 0.91).
+
+[Material semântico] MAT_CALCADA
+- Nome exato: MAT_CALCADA
+- Onde aplicar no SketchUp: Calçadas, passeios públicos, meios-fios planos e
+  pisos externos de pedestres adjacentes às vias.
+- Efeito gerado no Three.js:
+  * Aplica shader triplanar em coordenadas mundiais (createSidewalkMaterial com
+    createSidewalkTextures: map, bumpMap leve e roughnessMap sem esticamento),
+    gerando concreto claro / piso intertravado em amarração corrida com rejuntes
+    sutis e leve intemperismo FBM para delimitar visualmente o passeio em
+    relação ao asfalto (receiveShadow = true).
+  * Extração automática 100% orgânica (sem exigir ROTA_PEDESTRE_ no SketchUp —
+    ROTA_PEDESTRE_ atua apenas como override opcional): usa o extrator unificado
+    extractOrganicSurfaceRoutes (Box3 real das calçadas, grade 160x160 com
+    separação automática de componentes desconectados dos dois lados da rua,
+    duplo Dijkstra, circuitos fechados, extendTipToOuterEdge e
+    resamplePolylineUniform).
+  * Escalas humanas arquitetônicas em croqui/nanquim (módulo ES nativo
+    js/scaleFigures.js) em fluxo contínuo bidirecional sem vai-e-vem (fade
+    suave de 6% nas bordas preservando alphaTest 0.45 no percurso normal,
+    distribuição estratificada em [0.02, 0.98], raycast vertical y = 0,
+    billboarding cilíndrico no eixo Y estilo SketchUp, movimento sutil de
+    caminhada, sombra real recortada conforme o Sol/Lua 24h e resposta a
+    escalaPedestres, quantidadePedestres e vincularEscalaUrbana):
+    - Texturas procedurais em alta resolução (512x768 / 640x640, preenchimento
+      branco-papel quente #faf9f6 + contornos finos gestuais em nanquim preto
+      #1b1b1b com variação de traço e micro-quebras, MeshStandardMaterial
+      roughness 0.92 reagindo naturalmente à luz do dia, pôr do sol e noite).
+    - 7 variações de pedestres individuais (casaco, vestido, chapéu, coque,
+      trench coat, poncho, blazer).
+    - 3 variações de grupos pequenos (casal caminhando lado a lado, adulto com
+      criança de mãos dadas, dupla conversando).
+    - 2 variações de tutores passeando com cachorro em traço de nanquim
+      ligados por linha fina de guia (com espelhamento automático esquerda/direita).
+    - 2 variações de ciclistas em traço arquitetônico com troca automática de
+      perspectiva conforme o ângulo da câmera (perfil espelhado esquerda/direita
+      quando vistos de lado; vista frontal/traseira quando vistos de frente/costas).
+    - 2 variações de gatos em traço de nanquim circulando nas margens de
+      MAT_CALCADA / MAT_CAMINHO (até 8 gatos em calçadas ou 4 em caminhos).
+  * Modo Maquete Branca (dormente): calçada assume whiteSidewalkMaterial
+    (#e8e5dd, roughness 0.90) e figuras croqui assumem tintura neutra #d8d5ce.
+
+[Material semântico] MAT_CAMINHO
+- Nome exato: MAT_CAMINHO
+- Onde aplicar no SketchUp: Trilhas naturais, caminhos de terra batida,
+  caminhos de parque e percursos compactados no meio de gramados (MAT_GRAMA),
+  sem interferir em MAT_TERRENO nem na margem de MAT_AGUA.
+- Efeito gerado no Three.js:
+  * Aplica shader triplanar em coordenadas mundiais (createPathMaterial com
+    createPathTextures: map, bumpMap e roughnessMap sem esticamento em curvas
+    ou declives) em tons quentes de marrom-terroso (#8a7056 a #6b543f), com
+    micro-variação de granulação, pequenas pedrinhas sutis embutidas e
+    receiveShadow = true, mantendo forte contraste legível contra a grama.
+  * Detecta automaticamente as arestas laterais de borda (boundary edges) das
+    malhas de MAT_CAMINHO via soldagem espacial (0,5 mm), descartando bordas de
+    corte externo da maquete, e calcula a distância exata de cada vértice até a
+    borda mais próxima no atributo aEdgeDist (preparePathBoundaryGeometry),
+    combinado ao mapa espacial isolado (buildPathMaskData).
+  * No shader de MAT_CAMINHO (createPathMaterial), combina aEdgeDist com ruído
+    FBM multi-oitava em coordenadas mundiais (vPathWorldPos.xz) para misturar
+    gradualmente as bordas externas com a cor, rugosidade e textura base de
+    MAT_GRAMA (eliminando a linha dura entre caminho e gramado com leve halo de
+    terra úmida transicional), mantendo o eixo central compactado, clareado e
+    bem definido.
+  * Tufos de grama e pedras/seixos nas margens (scatterPathBorderDetails):
+    - Espalha tufos extras de grama mais baixos e esparsos (InstancedMesh
+      Procedural_MAT_CAMINHO_BorderGrass, sincronizado com o toggle "Grama") ao
+      longo da faixa de transição filtrados por ruído espacial, avançando em
+      línguas irregulares sobre a margem externa sem jamais invadir o eixo
+      central dos pedestres.
+    - Distribui um THREE.InstancedMesh (Procedural_MAT_CAMINHO_BorderStones) de
+      pedras/cascalhos orgânicos low-poly levemente achatados e parcialmente
+      embutidos no solo ao longo das duas bordas (com agrupamentos irregulares
+      em tons #7d7870, #948e84 e #66615b, variação de escala/rotação,
+      castShadow/receiveShadow e pedregulhos menores próximos à beira).
+  * Bloqueia a geração de grama densa, flores silvestres, juncos e efeitos de
+    margem de rio sobre o miolo de MAT_CAMINHO (sem alterar MAT_TERRENO,
+    MAT_AGUA ou as rotas de pedestres).
+  * Vida na cena em trilhas (extractNavRoutesFromPaths + raycast vertical):
+    - Extrai automaticamente 100% da extensão do eixo central de ponta a ponta
+      (diâmetro do grafo conectado por duplo Dijkstra + detecção de circuitos
+      fechados + extensão até as bordas externas da malha) com reamostragem
+      uniforme dos pontos de controle por comprimento de arco real
+      (CatmullRomCurve3 com getPointAt(u)/getTangentAt(u)) e raycast vertical
+      contínuo no eixo Y com fallback de altura total (pivô em y = 0).
+    - Distribuição inicial estratificada em [0.02, 0.98] proporcional à
+      quantidade ativa (sem acúmulo em extremidades), em dois fluxos contínuos
+      opostos sem "vai e vem" (metade 0 -> 1 à direita, metade 1 -> 0 à
+      esquerda), velocidades coerentes (±10%), fade-out/fade-in suave nos 6%
+      das bordas de corte da maquete e reposicionamento automático na outra
+      extremidade.
+    - Suporta pedestres articulados e animais estilizados low-poly (cães de
+      porte médio, raposas discretas e cervos de campo com patas articuladas,
+      inclinação ao declive do terreno, breves pausas naturais ocasionais e
+      sombras castShadow/receiveShadow).
+    - Controles no painel Dev (?dev=1) e persistência em models.json: ativação
+      (animais), quantidade (quantidadeAnimais: 1 a 12, padrão 4) e escala
+      (escalaAnimais: 0.25 a 3.0, acompanhando vincularEscalaUrbana quando
+      ativo ou ajustável separadamente).
+  * Modo Maquete Branca: MAT_CAMINHO usa createClayPathMaterial (mistura
+    orgânica de borda entre o tom neutro do trajeto #d7d2c8 e o chão da maquete
+    #edeae2 mantendo leitura limpa), as pedras laterais assumem
+    whitePathStoneMaterial com tons neutros arquitetônicos, os tufos de borda
+    assumem whiteModelMaterial, e os pedestres/animais assumem acabamento neutro
+    equivalente a whiteScaleMaterial (#c9c6bf), com limpeza completa de
+    geometrias, instâncias e materiais em disposeObject3D().
+
+[Prefixo de tráfego (override opcional)] ROTA_CARRO_
+- Nome exato / prefixo: Grupo, Componente, malha guia (fita/faixa/tubo) ou
+  linha com prefixo ROTA_CARRO_ (ex.: ROTA_CARRO_01, ROTA_CARRO_Avenida).
+- Onde aplicar no SketchUp: OPCIONAL — MAT_ASFALTO já extrai rotas orgânicas e
+  curvas automaticamente sem precisar deste prefixo. Use ROTA_CARRO_ apenas se
+  quiser forçar manualmente um trajeto específico (ex.: sentido único customizado).
+- Efeito gerado no Three.js:
+  * Oculta automaticamente a malha guia (visible = false, sem sombras), extrai
+    o caminho central da geometria em uma THREE.CatmullRomCurve3 ajustada à
+    altura real do asfalto (quando presente) e movimenta veículos arquitetônicos
+    estilizados low-poly (carroceria em tons neutros/foscos, vidros escuros,
+    rodas com pivô exatamente na base dos pneus y = 0 e afastamento lateral
+    dinâmico proporcional à escala em vias de mão dupla).
+  * Controles no painel Dev (?dev=1) e persistência em models.json: ativação
+    (trafego), escala em tempo real (escalaCarros: 0.25 a 3.0, mantendo os
+    pneus firmes sobre a pista graças ao pivô y = 0), quantidade
+    (quantidadeCarros: 1 a 12, padrão 4) e vínculo proporcional com pedestres
+    (vincularEscalaUrbana: true/false).
+  * Aplica fade-in/fade-out e transição discreta de escala nas extremidades de
+    vias abertas para entrada e saída naturais nas bordas de corte da maquete.
+  * Modo Noturno (após 18h no modo Livre ou sol baixo na Carta Solar): acende
+    automaticamente faróis dianteiros branco-quentes emissivos com halo suave
+    projetado sobre o asfalto (headlightHaloTexture) e lanternas traseiras
+    vermelhas.
+  * Modo Maquete Branca: converte a carroceria, vidros e rodas dos veículos
+    para tons neutros arquitetônicos (#f2efe9 / #cbc7be / #a3a099), mantendo a
+    animação fluida.
+  * Controle: botão "Tráfego" na barra inferior ou atalho de teclado T para
+    pausar/ocultar os veículos quando desejar a cena estática; recursos limpos
+    integralmente em disposeObject3D() e clearDynamicSceneState().
+
+[Prefixo de pedestres (override opcional)] ROTA_PEDESTRE_
+- Nome exato / prefixo: Grupo, Componente, malha guia (fita/faixa) ou linha com
+  prefixo ROTA_PEDESTRE_ (ex.: ROTA_PEDESTRE_01, ROTA_PEDESTRE_Passeio).
+- Onde aplicar no SketchUp: OPCIONAL — MAT_CALCADA (e MAT_CAMINHO) já extraem
+  rotas orgânicas e curvas automaticamente dos dois lados da rua sem precisar
+  deste prefixo. Use ROTA_PEDESTRE_ apenas se quiser forçar manualmente um trajeto
+  específico.
+- Efeito gerado no Three.js:
+  * Oculta automaticamente a malha guia (visible = false, sem sombras), extrai
+    o caminho central em uma THREE.CatmullRomCurve3 apoiada na cota real da
+    calçada (MAT_CALCADA quando presente) e distribui figuras humanas
+    arquitetônicas estilizadas low-poly (cabeça, tronco, pernas e braços
+    articulados em ciclo suave de caminhada, pivô exato na base dos pés y = 0).
+  * Caminham nos dois sentidos com leve deslocamento lateral para evitar
+    colisões, variação suave de velocidade, paleta discreta em tons neutros e
+    terrosos foscos (castShadow = true, receiveShadow = true) e fade-in/fade-out
+    nas extremidades de trajetos abertos.
+  * Controles no painel Dev (?dev=1) e persistência em models.json: ativação
+    (pedestres), escala em tempo real (escalaPedestres: 0.25 a 3.0, mantendo os
+    pés firmes no piso graças ao pivô y = 0) e quantidade (quantidadePedestres:
+    2 a 30, padrão 10).
+  * Modo Maquete Branca: aplica acabamento neutro equivalente a
+    whiteScaleMaterial (#c9c6bf) mantendo a caminhada fluida e o fade suave nas
+    extremidades; recursos limpos integralmente no disposeObject3D().
+
+[Prefixo de orientação solar] NORTE_
+- Nome exato / prefixo: Grupo, Componente ou malha com prefixo NORTE_
+  (ex.: NORTE_Projeto, NORTE_Seta ou NORTE_45 com ângulo numérico explícito).
+- Onde aplicar no SketchUp: Crie um componente/grupo marcador apontando seu
+  eixo verde (+Y no SketchUp, exportado como -Z no glTF) para o Norte
+  Verdadeiro do terreno, OU nomeie o objeto diretamente com o ângulo em graus
+  no sentido horário (ex.: NORTE_35, NORTE_120).
+- Efeito gerado no Three.js:
+  * Calibra automaticamente o ângulo do Norte (0° a 360°) no modo "Carta Solar
+    Real" (estudo de insolação com Elevação e Azimute astronômicos).
+  * Oculta a geometria auxiliar do marcador na cena (visible = false, sem
+    sombras), exibe o selo "NORTE_" no painel da Carta Solar e registra o
+    ângulo detectado no console.
+  * O usuário ainda pode ajustar manualmente o slider de Norte (0°–360°) na
+    interface após o carregamento.
+
+--------------------------------------------------------------------------------
+2. REGRAS AUTOMÁTICAS DE MATERIAIS IMPORTADOS DO SKETCHUP (.GLB)
+--------------------------------------------------------------------------------
+
+[Regra automática] Vidros e superfícies translúcidas (opacidade < 72%)
+- Nome exato / critério: Qualquer material sem tag semântica configurado com
+  transparência ativa e opacidade inferior a 72% (mat.transparent === true e
+  mat.opacity < 0.72).
+- Onde aplicar no SketchUp: Esquadrias de vidro, guarda-corpos de vidro e
+  fechamentos translúcidos.
+- Efeito gerado no Three.js:
+  * Modo Texturizado: preserva o material original exportado do SketchUp com
+    castShadow = true e receiveShadow = true.
+  * Modo Maquete Branca: substituído por whiteGlassMaterial
+    (MeshPhysicalMaterial, cor #dce3ec, roughness 0.22, opacity 0.36,
+    transparent: true, depthWrite: false).
+
+[Regra automática] Materiais opacos em geral (padrão da maquete)
+- Nome exato / critério: Qualquer material sem tag semântica com opacidade
+  >= 72% (ou sem transparência).
+- Onde aplicar no SketchUp: Alvenarias, lajes, pisos, quadras, mobiliário e
+  demais elementos sem marcador específico.
+- Efeito gerado no Three.js:
+  * Modo Texturizado: preserva cores e texturas originais do .glb com sombras
+    completas (2048x2048 ajustadas ao bounding box) e GTAOPass.
+  * Modo Maquete Branca: substituído por whiteModelMaterial
+    (MeshStandardMaterial, cor #edeae2, roughness 0.90, metalness 0.0,
+    envMapIntensity 0.28).
+
+--------------------------------------------------------------------------------
+3. TEXTURAS PROCEDURAIS, ATMOSFERA E ELEMENTOS INTERNOS DA CENA (THREE.JS)
+--------------------------------------------------------------------------------
+(Gerados automaticamente pelo app.js — não precisam ser criados no SketchUp.)
+
+[Fundo procedural dinâmico] createStudioBackdrop()
+- Nome exato no código: studioBackdrop / scene.background
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente).
+- Efeito gerado no Three.js: CanvasTexture 256x256 (SRGBColorSpace) com degradê
+  de estúdio arquitetônico cinza neutro durante o dia (#c4c8ce -> #8c929c),
+  aquecendo no amanhecer/entardecer e transicionando para azul-noturno à noite
+  conforme o controle de horário (06h às 22h).
+
+[Neblina atmosférica] THREE.FogExp2
+- Nome exato no código: scene.fog (THREE.FogExp2)
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente).
+- Efeito gerado no Three.js: Neblina exponencial sutil cuja cor e densidade
+  acompanham o horário do dia (06h–22h) e o modo de vento/clima (Calmo, Brisa,
+  Vento).
+
+[Plano de sombras] groundMaterial
+- Nome exato no código: groundMaterial / groundMesh (THREE.ShadowMaterial)
+- Onde aplicar no SketchUp: Não se aplica (plano automático em y = -0.003).
+- Efeito gerado no Three.js: Plano invisível 160x160 que recebe as sombras
+  projetadas (cor #161920, opacidade 0.42 de dia suavizada para 0.28 à noite).
+
+[Ambiente procedural] RoomEnvironment (PMREMGenerator)
+- Nome exato no código: envTexture / scene.environment
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente).
+- Efeito gerado no Three.js: Mapa de ambiente neutro de estúdio com intensidade
+  adaptativa (0.28 de dia -> 0.12 à noite).
+
+[Vida na cena] createBirdFlock()
+- Nome exato no código: birdFlock / AmbientBirdFlock
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente).
+- Efeito gerado no Three.js: Bando leve de 7 aves minimalistas sobrevoando em
+  elipse acima do modelo com bater de asas suave, inclinação nas curvas e
+  velocidade influenciada pelo vento (desaparece gradualmente à noite).
+
+[Heliodon / Carta Solar 3D] createSolarArcHelper()
+- Nome exato no código: solarArcHelper / SolarChartHeliodon
+- Onde aplicar no SketchUp: Não se aplica (ativável no modo "Carta Solar Real",
+  respeitando automaticamente o marcador NORTE_ se presente no .glb).
+- Efeito gerado no Three.js: Rosa dos ventos no plano base (N/L/S/O com seta
+  destacada para o Norte), arcos sutis de referência dos Solstícios (21/12 e
+  21/06), arco da trajetória solar da data selecionada, marcador solar e vetor
+  de incidência até o centro do projeto (exibível/ocultável pelo botão
+  "Arco solar").
+
+[Hidrologia espacial e texturas de terreno] buildSiteHydrologyData() / createTerrainTextures()
+- Nome exato no código: waterEnvTexture, waterLevelTexture e terrainTextures
+- Onde aplicar no SketchUp: Não se aplica (gerados automaticamente ao carregar
+  modelos com MAT_TERRENO, MAT_AGUA e/ou MAT_PEDRA).
+- Efeito gerado no Three.js:
+  * Gera mapas espaciais 128x128 (DataTexture) com profundidade do leito, cota
+    local da água em múltiplos níveis/quedas, proximidade de margens, colisão
+    com pedras e zonas de impacto de cachoeira, além de estimar a direção
+    automática do fluxo rio abaixo.
+  * Gera texturas procedurais de solo/encosta (albedo, bump e roughness) usadas
+    em projeção triplanar sem esticamento em MAT_TERRENO.
+
+[Gotículas de respingo na água] createDropletTexture()
+- Nome exato no código: waterDropletTexture / WaterImpactSplash (THREE.Points)
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente ao clicar
+  sobre superfícies horizontais de MAT_AGUA).
+- Efeito gerado no Three.js: CanvasTexture 64x64 circular translúcida com núcleo
+  branco brilhante e borda suave usada nos respingos parabólicos (22 gotículas,
+  ~0,72 s) disparados a cada impacto interativo na água, compatível com o modo
+  Maquete Branca.
+
+[Pavimentação urbana e halo de faróis] createAsphaltTextures() / createSidewalkTextures() / createHeadlightHaloTexture()
+- Nome exato no código: asphaltTextures, sidewalkTextures e headlightHaloTexture
+- Onde aplicar no SketchUp: Não se aplica (gerados automaticamente para
+  MAT_ASFALTO, MAT_CALCADA e veículos de ROTA_CARRO_ / tráfego automático).
+- Efeito gerado no Three.js:
+  * asphaltTextures (512x512): albedo granulado urbano, bumpMap e roughnessMap
+    para projeção triplanar sem esticamento em MAT_ASFALTO.
+  * sidewalkTextures (512x512): pisos intertravados / placas de concreto claro
+    com rejuntes marcados, bumpMap leve e roughnessMap em MAT_CALCADA.
+  * headlightHaloTexture (128x128): cone duplo suave branco-quente com blending
+    aditivo projetado sobre o asfalto à frente de cada carro no período noturno.
+
+[Folhagem de conífera e casca clara] createPineFrondTexture() / createLightBarkTextures()
+- Nome exato no código: pineFrondTexture e lightBarkTextures
+- Onde aplicar no SketchUp: Não se aplica (gerados automaticamente para
+  MAT_COPA_PINHEIRO / PINHEIRO_ e MAT_TRONCO_CLARO / TRONCO_CLARO_).
+- Efeito gerado no Three.js:
+  * pineFrondTexture (256x256): ramo/fronde recortada de agulhas de pinheiro
+    com alphaTest 0.45 usada nos ramos pendentes de coníferas (e em
+    whitePineFoliageMaterial no modo Maquete Branca).
+  * lightBarkTextures (512x512): albedo prateado (#d8d5ce) com lenticelas
+    horizontais escuras e nós orgânicos + bumpMap + roughnessMap para projeção
+    em coordenadas de mundo em troncos estilo bétula/eucalipto.
+
+[Trilha de terra batida] createPathTextures() / buildPathMaskData() / preparePathBoundaryGeometry()
+- Nome exato no código: pathTextures, pathMaskTexture, atributo aEdgeDist,
+  Procedural_MAT_CAMINHO_BorderGrass e Procedural_MAT_CAMINHO_BorderStones
+- Onde aplicar no SketchUp: Não se aplica (gerados automaticamente para
+  MAT_CAMINHO).
+- Efeito gerado no Three.js:
+  * pathTextures (512x512): albedo de terra compactada (#8a7056 a #6b543f) com
+    granulação e pedrinhas sutis + bumpMap + roughnessMap para projeção
+    triplanar em coordenadas mundiais.
+  * aEdgeDist + pathMaskTexture (128x128 DataTexture): distância topológica das
+    arestas laterais de borda (desconsiderando cortes externos da maquete)
+    combinada ao mapa espacial isolado de distância interna/externa, usados para
+    clarear o centro pisoteado e fundir organicamente a borda externa com a cor
+    e textura base de MAT_GRAMA via ruído FBM multi-oitava.
+  * Procedural_MAT_CAMINHO_BorderGrass e Procedural_MAT_CAMINHO_BorderStones:
+    InstancedMesh de tufos de grama baixos e esparsos na transição + pedras e
+    pedregulhos low-poly parcialmente embutidos no solo ao longo das duas bordas
+    (paleta #7d7870, #948e84, #66615b; neutros em Maquete Branca).
+
+[Nuvens 3D volumétricas por Raymarching] js/clouds.js — createCloudSystem() / generateCloudLobes() / createVolumetricCloudMaterial() / createCloudShadowTexture()
+- Nome exato no código: ProceduralCumulusClouds, CumulusCloudMesh_1..10 e cloudShadowTexture (módulo ES nativo js/clouds.js)
+- Onde aplicar no SketchUp: Não se aplica (gerado automaticamente sobre o Box3
+  da maquete; configurável individualmente por projeto no painel ?dev=1 e em
+  projeto.json / models.json).
+- Efeito gerado no Three.js:
+  * Até 10 nuvens cúmulo volumétricas renderizadas por Raymarching 3D leve
+    dentro de caixas envolventes THREE.BoxGeometry (THREE.ShaderMaterial com
+    transparent: true, depthWrite: false, side: THREE.BackSide — funcionando
+    mesmo se a câmera entrar na caixa).
+  * No fragment shader, executa 44 passos adaptativos de raymarching com
+    jitter/dithering por pixel (Interleaved Gradient Noise, eliminando banding)
+    sobre um campo de densidade 3D composto por 8 lóbulos assimétricos fundidos
+    por smooth-min apertado (variando torre deslocada, ombros e tufos laterais
+    por nuvem), base inferior horizontal reta bem marcada (smoothstep com franja
+    felpuda sutil) e erosão billowy multi-oitava de 5 oitavas (frequências 2.25,
+    4.65, 9.5, 19.2 e 35.5) com força 0.42–0.52 na casca externa, esculpindo
+    micro-tufos felpudos de algodão com núcleo denso e opaco (extinction 22.5).
+  * Auto-sombreamento volumétrico real de algodão (6 passos em direção ao vetor
+    uSunDir do Sol/Lua — sendo os 3 primeiros de alta frequência para gerar
+    micro-sombras entre os tufos da superfície — com absorção Beer-Lambert de
+    dois lóbulos + efeito powder + fase direcional Henyey-Greenstein): topo
+    branco puro luminoso (#ffffff calibrado para ACESFilmicToneMapping), interior
+    macio e base reta com sombreamento cinza-azulado suave (#96a6bc de dia),
+    aquecendo para dourado/pêssego no amanhecer/pôr do sol (#ffe9cc / #ffb46e) e
+    azul-prateado suave à noite.
+  * Proporção calibrada de diorama (escala reduzida ~42%, altura elevada acima
+    das copas das árvores e 10 slots celestes estratificados em X/Z/altitude para
+    evitar empilhamento), deriva contínua pelo vento (Calmo / Brisa / Vento),
+    fade-in/fade-out nas bordas laterais do Box3 e sombra difusa sob a maquete.
+  * Modo Maquete Branca: branco fosco arquitetônico limpo (#f8f7f3) com
+    sombreamento cinza suave (#d2d0c9) via uniform uClayMode.
+  * Controles em ?dev=1 / projeto.json: nuvens (boolean), quantidadeNuvens (1–10),
+    escalaNuvens (0.4–2.5) e alturaNuvens (0.4–2.2), com limpeza integral de
+    geometrias, ShaderMaterials e texturas no dispose() / disposeObject3D().
+
+[Borboletas sobre flores] createButterflySystem()
+- Nome exato no código: ProceduralMeadowButterflies, Procedural_MAT_GRAMA_TallClumps
+  e Procedural_MAT_GRAMA_Wildflowers
+- Onde aplicar no SketchUp: Não se aplica (gerados automaticamente sobre
+  MAT_GRAMA; configuráveis por projeto em ?dev=1 e models.json).
+- Efeito gerado no Three.js:
+  * 10 a 18 borboletas low-poly com duas asas articuladas em pivô central
+    (paleta amarelo-claro, branco, azul-celeste e laranja-monarca), voando em
+    trajetórias orgânicas (Lissajous 3D) entre 0,15 e 0,90 unidades acima das
+    manchas floridas (flowerPatches) com pousos ocasionais sobre as flores.
+  * Sincronizadas com o ciclo solar (visíveis durante o dia, fade-out suave ao
+    anoitecer), ocultas em Maquete Branca, e controláveis em tempo real por
+    borboletas (boolean) e densidadeFlores (0.0 a 2.5) no painel ?dev=1 /
+    models.json, com descarte integral no disposeObject3D().

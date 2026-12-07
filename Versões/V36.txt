@@ -1,0 +1,160 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V36)
+================================================================================
+Versão: V36
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V36 (em relação à V35):
+- Unificado e aprimorado todo o sistema de extração automática de rotas
+  orgânicas e vida urbana no `app.js` para que `MAT_ASFALTO` e `MAT_CALCADA`
+  funcionem 100% automaticamente em traçados curvos/orgânicos (sem exigir
+  `ROTA_CARRO_` nem `ROTA_PEDESTRE_` no SketchUp), adicionando pedestres
+  passeando com cachorros na coleira e gatos estilizados na calçada:
+  1. EXTRATOR AUTOMÁTICO UNIFICADO (`buildSurfaceMaskGrid` + `extractOrganicSurfaceRoutes`):
+     - Generalizado o pipeline ponta-a-ponta validado em `MAT_CAMINHO` para
+       `MAT_ASFALTO` (grade `144×144`), `MAT_CALCADA` (grade `160×160`) e
+       `MAT_CAMINHO` (reutilizando `pathData`):
+       * `Box3` real dos meshes alvo (ignorando faces verticais de meio-fio
+         `abs(normal.y) < 0.35`), distância chamfer medial, grafo conectado por
+         componente com duplo Dijkstra, detecção automática de circuitos
+         fechados (BFS de retorno disjunto), extração de ramais principais T/X,
+         `extendTipToOuterEdge` até a borda externa real e
+         `resamplePolylineUniform` (`CatmullRomCurve3` uniforme por comprimento
+         de arco real).
+       * Suporta múltiplos componentes desconectados (ex.: calçadas nos dois
+         lados de ruas curvas ou vias paralelas) e descarta micro-fragmentos.
+       * `ROTA_CARRO_` e `ROTA_PEDESTRE_` permanecem apenas como overrides
+         opcionais quando presentes no `.glb`.
+  2. TRÁFEGO ORGÂNICO CONTÍNUO EM `MAT_ASFALTO` (`createTrafficSystem`):
+     - Mão direita bidirecional: metade dos carros percorre `0 -> 1` à direita
+       do eixo central e metade `1 -> 0` à esquerda, com deslocamento lateral
+       proporcional à largura estimada da pista e a `escalaCarros` sem invadir
+       a calçada.
+     - Distribuição estratificada (`distributeVehiclesStratified`) proporcional
+       ao comprimento das vias em `[0.02, 0.98]`, velocidades coerentes dentro
+       de `±8%` (`0.92..1.08`) e guarda dinâmica de distância mínima na mesma
+       faixa (evitando sobreposição/ultrapassagem atravessando outro carro).
+     - Fluxo contínuo sem "bate-e-volta": fade-out/fade-in suave de **6%** nas
+       extremidades abertas (`u <= 0.06` / `u >= 0.94`) com reposicionamento no
+       início da faixa.
+     - Acompanhamento real de relevo: `sampleSurfaceY` vertical em `MAT_ASFALTO`
+       (pivô `y = 0` na base dos pneus) + inclinação suave (`slopePivot.rotation.x`)
+       acompanhando rampas/ladeiras, preservando faróis/halo noturnos
+       (`el <= 0°`), tecla `T` e sliders `escalaCarros` / `quantidadeCarros`.
+  3. CALÇADA VIVA (`MAT_CALCADA`): PEDESTRES COM CÃO NA COLEIRA E GATOS:
+     - **Pedestre passeando com cachorro (`leashDog`):** arquétipo dedicado
+       (~25% dos pedestres, circulando em `MAT_CALCADA` e `MAT_CAMINHO`) com
+       cão low-poly pequeno/médio (4 patas articuladas, orelhas, coleira e
+       cauda abanando) ligeiramente à frente e ao lado, conectado por uma
+       guia/coleira fina dinâmica da mão do tutor ao pescoço do cão,
+       compartilhando curva, velocidade e fade de 6%, com raycast vertical
+       individual no solo (`y = 0`) e inclinação de rampa.
+     - **Gatos na calçada (`sidewalkCats`):** até 8 gatos low-poly estilizados
+       (orelhas pontudas triangulares, cauda erguida levemente curvada, paleta
+       natural cinza/caramelo/preto/malhado/creme) caminhando com passo ágil
+       junto às bordas/muros de `MAT_CALCADA` (e ocasionalmente acompanhando
+       pedestres), em fluxo contínuo bidirecional estratificado com fade 6% e
+       resposta imediata a `escalaPedestres`, `quantidadePedestres` e
+       `vincularEscalaUrbana`.
+  4. COMPATIBILIDADE E VALIDAÇÃO OBRIGATÓRIA:
+     - Modo `Maquete branca` (`applyClayMode`) preservado 100%, aplicando tom
+       neutro equivalente a `whiteScaleMaterial` (`#c9c6bf`) também aos novos
+       cães, coleiras e gatos; integração com `js/audio.js` e limpeza completa
+       em `disposeObject3D()` preservadas.
+     - Validados `app.js`, `js/water.js`, `js/audio.js` e `js/clouds.js` com
+       parser real V8 (`--check`) + TypeScript 6.0 (`getSyntacticDiagnostics`)
+       + AST: `0` erros de sintaxe, `0` duplicatas top-level e `0` vazamentos
+       de globais implícitas.
+     - Atualizado `LISTA_MATERIAIS_SKETCHUP.txt` e gerado `Versões/V36.txt`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules nativos (`app.js`, `js/audio.js`, `js/clouds.js`, `js/water.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos incl. `js/` e `Audio/`).
+  * Link Público: `http://localhost:8080/` (ou `http://localhost:8080/?projeto=02-praca`)
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública (incl. #btn-audio) + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .audio-toggle-btn
+├── app.js                       # Orquestrador Three.js (14.407 linhas, 0 erros V8/TS)
+├── js/
+│   ├── audio.js                 # Paisagem sonora espacial Web Audio API (919 linhas)
+│   ├── clouds.js                # Nuvens 3D volumétricas por Raymarching (697 linhas)
+│   └── water.js                 # Água cristalina MAT_AGUA, fusão opaca de terra úmida, corte com god rays, ripples e splash (1.352 linhas)
+├── models.json                  # Índice consolidado gerado p/ hospedagem estática
+├── server.ps1                   # Servidor local (Projetos/, projeto.json, MIME js/áudio)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, Projetos/, js/, VXX, sintaxe real)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Audio/                       # (Opcional) Arquivos rio/vento/passaros/noite/trafego.{mp3,ogg}
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V36)
+└── Projetos/
+    ├── 01-casa-modular/         # Casa modular.glb + projeto.json
+    ├── 02-praca/                # Praça.glb + projeto.json (fichaTecnica + config)
+    ├── 03-plano-teste/          # Plano teste.glb + projeto.json
+    ├── 04-plano-teste-v03/      # Plano teste V03.glb + projeto.json
+    └── 05-plano-teste-v04/      # Plano teste V04.glb + projeto.json
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, SOMBRAS, SOL ↔ LUA 24H, ÁGUA, NUVENS 3D, VIDA NA CENA E ÁUDIO
+--------------------------------------------------------------------------------
+- Normalização (`TARGET_MODEL_SIZE = 10`), `ACESFilmicToneMapping`, `EffectComposer`
+  + `GTAOPass` + `OutputPass`, sombras `2048x2048` `PCFSoftShadowMap`, `FogExp2`,
+  nuvens 3D volumétricas (`js/clouds.js`) e água cristalina com fusão opaca de
+  terra úmida nas margens e corte de diorama (`js/water.js`).
+- Ciclo contínuo 24h Sol ↔ Lua (NOAA/Spencer) com arraste 3D do Sol/Lua via
+  `Raycaster`, transição automática Dia/Noite e suporte ao marcador `NORTE_`.
+- Vegetação & solo: relva base (`22.000` tufos), moitas altas (`4.600`), flores
+  em canteiros orgânicos (`densidadeFlores`), borboletas (`10–18`), solo exposto
+  automático ao redor de troncos sobre `MAT_GRAMA` com raleamento sincronizado,
+  margens úmidas contínuas (`#6d5841`–`#564431`) com seixos sobre a costura
+  (`620`) e touceiras ciliares espaçadas de juncos (`440`) e taboas (`170`).
+- Vida urbana & trilhas: extrator orgânico unificado (`MAT_ASFALTO`,
+  `MAT_CALCADA`, `MAT_CAMINHO`), tráfego bidirecional contínuo com relevo/pitch,
+  pedestres articulados + duplas passeando com cão na coleira + gatos na calçada,
+  e animais de trilha (cães, raposas e cervos).
+- Áudio espacial (`js/audio.js`): inicia silenciado (atalho `S`, fade `0.6s`),
+  âncoras por camada (`MAT_AGUA`, copas/pássaros/folhas, `MAT_ASFALTO`,
+  `MAT_CAMINHO`/`MAT_CALCADA`, vento aéreo), curva de proximidade `1.2..14.0`,
+  filtro `lowpass` `900–12.000 Hz`, pan estéreo `±0.65`, splash posicional em 3D,
+  atenuação de 35% em Maquete Branca e limpeza completa de nós em `disposeObject3D()`.
+
+--------------------------------------------------------------------------------
+4. MATERIAIS SEMÂNTICOS, INTERFACE (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Materiais e prefixos: `MAT_AGUA`, `MAT_GRAMA`, `MAT_CAMINHO`, `MAT_TERRENO`,
+  `MAT_ASFALTO` (`ROTA_CARRO_` opcional), `MAT_CALCADA` (`ROTA_PEDESTRE_`
+  opcional), `MAT_COPA_PINHEIRO` / `PINHEIRO_`, `MAT_COPA` / `MAT_COPA_FOLHOSA`
+  / `COPA_`, `MAT_TRONCO`, `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`, `MAT_PEDRA` /
+  `PEDRA_`, `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`,
+  `MAT_FUMACA` / `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+- Controles públicos: Vistas (`1–3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` + arraste 3D Sol/Lua, Clima/Vento (`V`), Corte de solo
+  (`G`), Tráfego (`T`), Som ambiente (`S`), Maquete branca (`M`), clique na água.
+- Controles Dev (`?dev=1`): interruptores em tempo real (`nuvens`, `somAmbiente`,
+  `aguaInterativa`, etc.), sliders (`quantidadeNuvens`, `escalaNuvens`,
+  `alturaNuvens`, `volumeSom`, `densidadeFlores`, `escalaCarros`,
+  `quantidadeCarros`, `escalaPedestres`, `quantidadePedestres`,
+  `vincularEscalaUrbana`), Localização e Norte, **Salvar no projeto**
+  (`Projetos/<pasta>/projeto.json` + `models.json`), **Copiar JSON** e
+  **Link público**.
+- Regras permanentes em `GEMINI.md`: sincronização de `LISTA_MATERIAIS_SKETCHUP.txt`,
+  convenção `NORTE_`, estrutura `Projetos/<pasta>/`, modularização em `js/`,
+  histórico `Versões/VXX.txt` e validação obrigatória de sintaxe real (V8/TS + AST).
+================================================================================

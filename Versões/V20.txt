@@ -1,0 +1,160 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V20)
+================================================================================
+Versão: V20
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V20 (em relação à V19):
+- Correção completa da extração de rota, distribuição e fluxo contínuo de
+  pedestres e animais sobre `MAT_CAMINHO` e `MAT_CALCADA` no `app.js`,
+  eliminando acúmulo em extremidades e qualquer movimento de "vai e vem":
+  * Extração completa do eixo de ponta a ponta (`extractNavRoutesFromPaths`,
+    `extractRoutesFromSidewalks` e `resamplePolylineUniform`):
+    - Corrigido o raycast vertical durante a construção dos nós da trilha
+      (usando agora o `Box3` real de `MAT_CAMINHO` com alcance vertical total,
+      além de fallback de altura total em `sampleSurfaceY()`, evitando perda de
+      trechos em relevos mais baixos sob árvores/edificações).
+    - Substituído o encadeamento guloso anterior por **diâmetro do grafo
+      conectado (duplo Dijkstra)** por componente + detecção automática de
+      circuitos fechados + extensão das extremidades até o limite real externo
+      da malha (`extendTipToOuterEdge`), garantindo 100% da extensão de borda a
+      borda e descartando micro-fragmentos isolados.
+    - Reamostragem uniforme dos pontos de controle por comprimento de arco real
+      (`resamplePolylineUniform`) e aumento de `curve.arcLengthDivisions`,
+      usando exclusivamente `curve.getPointAt(u)` e `curve.getTangentAt(u)` para
+      velocidade uniforme sem desaceleração ou acúmulo em curvas densas.
+  * Distribuição estratificada uniforme anti-acúmulo:
+    - `distributePedestriansStratified()` e `distributeAnimalsStratified()`
+      distribuem os agentes ativos proporcionalmente ao comprimento das rotas e
+      em slots estratificados ao longo de todo o intervalo `[0.02, 0.98]`
+      (`(k + 0.2 + rnd * 0.6) / flowCount`), recalculando automaticamente quando
+      a quantidade muda no painel `?dev=1`.
+  * Fluxo contínuo bidirecional sem "bate-e-volta":
+    - Zero inversão de sentido (`dir *= -1`): metade dos agentes percorre
+      continuamente `0 -> 1` (deslocada à direita da trilha) e metade percorre
+      `1 -> 0` (deslocada à esquerda).
+    - Ao atingir a extremidade (`u >= 1` ou `u <= 0`), aplica fade-out suave nos
+      últimos **6%** (`0.94..1.0` / `0.06..0.0`), reposiciona automaticamente na
+      extremidade oposta e entra com fade-in suave de **6%**.
+    - Velocidades coerentes dentro de **±10%** no mesmo sentido para evitar
+      ultrapassagens em bolo e filas acumuladas, mantendo o raycast vertical
+      contínuo no eixo Y sobre `MAT_CAMINHO` / `MAT_CALCADA` (pivô `y = 0`).
+- Sincronização automática de `LISTA_MATERIAIS_SKETCHUP.txt` e criação de
+  `Versões/V20.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos).
+  * Link Público: `http://localhost:8080/`
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública limpa + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .dev-panel
+├── app.js                       # Three.js, fluxo contínuo ponta-a-ponta,
+│                                # borda orgânica+pedras MAT_CAMINHO, Sol↔Lua 24h,
+│                                # Carta Solar, nuvens, tráfego, ?dev=1, árvores e água
+├── models.json                  # Catálogo curado + fichaTecnica + config
+├── server.ps1                   # Servidor HTTP local (/api/models, /api/save-config)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V20)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica e config
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75) e
+  prateada lunar à noite (`#9ab8e8`, 0.62–0.84), `shadow.mapSize = 2048x2048`,
+  `PCFSoftShadowMap`, `fitSunShadowCamera()` ajustado ao `Box3`,
+  `HemisphereLight`, `RoomEnvironment`, `ShadowMaterial` no plano de chão
+  (`y = -0.003`), degradê dinâmico de estúdio (`createStudioBackdrop()`),
+  `THREE.FogExp2` e nuvens cúmulo volumosas sincronizadas com a atmosfera
+  (`createCloudSystem()`).
+
+--------------------------------------------------------------------------------
+4. SISTEMA SOLAR CONTÍNUO 24H (SOL ↔ LUA) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Cálculo astronômico NOAA/Spencer em ciclo contínuo `00:00`–`24:00`:
+  * Dia (`el > 0°`): Sol dourado, iluminação e sombras solares reais conforme
+    latitude, longitude, data e Norte do projeto.
+  * Noite (`el <= 0°`): Lua prateada na trajetória noturna antipodal, luz lunar
+    fria suave, névoa/céu noturno e acendimento automático de `MAT_LUZ_QUENTE`,
+    `MAT_LUZ_FRIA` e faróis dos carros.
+- Arraste interativo 3D: o visitante pode clicar e arrastar diretamente a esfera
+  do Sol ou da Lua na viewport para percorrer as 24 horas continuamente.
+- Marcador `NORTE_` no `.glb`: detectado automaticamente ao carregar o modelo;
+  usado como padrão quando `config.norteGraus` for `null` e sobreposto quando o
+  desenvolvedor calibrar e salvar `norteGraus` no modo `?dev=1`.
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_CAMINHO`: trilha de terra batida triplanar (`#8a7056`–`#6b543f`, centro
+  compactado), fusão orgânica das bordas com `MAT_GRAMA` via `aEdgeDist` +
+  ruído FBM multi-oitava, tufos baixos de transição e pedras/seixos embutidos
+  nas margens, extração ponta-a-ponta (duplo Dijkstra + reamostragem uniforme),
+  distribuição estratificada `[0.02, 0.98]`, fluxo contínuo bidirecional sem
+  vai-e-vem (fade 6% nas bordas) e raycast vertical com fallback total para
+  pedestres e animais low-poly (cães, raposas e cervos).
+- `MAT_ASFALTO` e `ROTA_CARRO_`: asfalto triplanar mundial e tráfego leve
+  estilizado (pivô `y = 0`, afastamento lateral proporcional à escala, faróis
+  noturnos, `escalaCarros`, `quantidadeCarros`, tecla `T`).
+- `MAT_CALCADA` e `ROTA_PEDESTRE_`: concreto claro / piso intertravado mundial
+  e pedestres articulados em fluxo contínuo ponta-a-ponta (`escalaPedestres`,
+  `quantidadePedestres`).
+- `MAT_COPA_PINHEIRO` / `PINHEIRO_` e `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`:
+  coníferas com ramos pendentes vs. folhosas arredondadas.
+- `MAT_TRONCO` e `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`: casca escura fibrosa e
+  casca clara bétula/eucalipto em coordenadas de mundo.
+- `MAT_AGUA`, `MAT_GRAMA`, `MAT_TERRENO`, `MAT_PEDRA` / `PEDRA_`,
+  `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` /
+  `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, CURADORIA (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles públicos: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` (dock, painel solar e arraste 3D do Sol/Lua), Clima/Vento
+  (`V`), Corte de solo (`G`), Tráfego (`T`), Maquete branca (`M`), clique interativo
+  na água, Ficha técnica recolhível, nuvens cúmulo e aves.
+- Controles de curadoria (`?dev=1`): painel recolhível **Ferramentas Dev** com
+  interruptores em tempo real, **Escala urbana** (vínculo 3 vias
+  `vincularEscalaUrbana`), sliders de **Nuvens**, **Localização e Norte (Carta
+  Solar)** (`cidade`, `latitude`, `longitude`, `norteGraus`), presets iniciais,
+  **Salvar no projeto** (`POST /api/save-config`), **Copiar JSON** e
+  **Link público** (`/?projeto=...`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

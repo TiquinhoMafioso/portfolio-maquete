@@ -1,0 +1,167 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V22)
+================================================================================
+Versão: V22
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V22 (em relação à V21):
+- Reorganização completa da estrutura de projetos do portfólio para subpastas
+  individuais dentro de `Projetos/`, migrando com segurança todos os modelos de
+  `Modelos editados/` e atualizando `server.ps1`, `app.js`, `models.json` e
+  `GEMINI.md`:
+  * Migração segura das maquetes (verificação byte a byte antes da remoção de
+    `Modelos editados/`):
+    - `Projetos/01-casa-modular/Casa modular.glb` + `projeto.json`
+    - `Projetos/02-praca/Praça.glb` + `projeto.json` (preservando `fichaTecnica`
+      e todo o objeto `config` curado)
+    - `Projetos/03-plano-teste/Plano teste.glb` + `projeto.json`
+    - `Projetos/04-plano-teste-v03/Plano teste V03.glb` + `projeto.json`
+    - `Projetos/05-plano-teste-v04/Plano teste V04.glb` + `projeto.json`
+  * Atualização do `server.ps1`:
+    - `GET /api/models` escaneia automaticamente todas as subpastas de
+      `Projetos/` em ordem alfanumérica (`01-...`, `02-...`, ...), lê o
+      `projeto.json` local (ou gera metadados padrão a partir do arquivo/pasta)
+      e retorna `id`, `folder`, `titulo`, `name`, `subtitulo`, `arquivo`,
+      caminho relativo completo `file` (`Projetos/<pasta>/<arquivo>`), `size`,
+      `fichaTecnica` e `config`.
+    - `POST /api/save-config` salva as configurações editadas em `?dev=1`
+      diretamente no `Projetos/<pasta>/projeto.json` correspondente (criando o
+      arquivo se ainda não existir, em UTF-8 sem BOM) e regenera/sincroniza
+      automaticamente o índice consolidado `models.json` na raiz para
+      hospedagem estática.
+    - Decodificação segura de URLs UTF-8 com espaços e acentos (ex.: `Praça.glb`
+      e `Casa modular.glb`) normalizada em FormC ao servir arquivos estáticos
+      dentro de `Projetos/*/`.
+  * Atualização do `app.js`:
+    - `MODELS_FOLDER = 'Projetos'`, `encodeRelativePath()` codificando cada
+      segmento com `encodeURIComponent` em `buildModelUrl()`.
+    - `discoverProjects()` prioriza `/api/models` (lendo `Projetos/*/projeto.json`
+      ao vivo) com fallback automático para o índice consolidado `models.json`.
+    - Link direto por projeto (`/?projeto=<id>`, ex.: `/?projeto=02-praca`,
+      mantendo compatibilidade também com `folder`, `file`, `arquivo` e título).
+    - Botão **Salvar no projeto** envia `folder`/`id`/`file` para persistir em
+      `Projetos/<pasta>/projeto.json` + `models.json`; botão **Copiar JSON**
+      copia o conteúdo pronto no formato `projeto.json` do projeto ativo.
+  * Documentação e versionamento (`GEMINI.md`):
+    - Adicionada a seção **"Estrutura de pastas dos projetos (`Projetos/`)"** no
+      `GEMINI.md`.
+    - Criado `Versões/V22.txt` (seguindo a numeração sequencial após `V21.txt`,
+      sem nunca sobrescrever versões anteriores).
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos).
+  * Link Público: `http://localhost:8080/` (ou `http://localhost:8080/?projeto=02-praca`)
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública limpa + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .dev-panel
+├── app.js                       # Three.js completo (Sol↔Lua 24h, Carta Solar,
+│                                # materiais semânticos, vegetação/flores/borboletas,
+│                                # fluxo ponta-a-ponta, nuvens, Maquete Branca)
+├── models.json                  # Índice consolidado gerado p/ hospedagem estática
+├── server.ps1                   # Servidor local (escaneia Projetos/, salva projeto.json)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, Projetos/, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V22)
+└── Projetos/
+    ├── 01-casa-modular/
+    │   ├── Casa modular.glb     # (~11,7 MB)
+    │   └── projeto.json
+    ├── 02-praca/
+    │   ├── Praça.glb            # (~66,8 MB) — fichaTecnica + config curado
+    │   └── projeto.json
+    ├── 03-plano-teste/
+    │   ├── Plano teste.glb      # (~300 KB)
+    │   └── projeto.json
+    ├── 04-plano-teste-v03/
+    │   ├── Plano teste V03.glb  # (~4,3 MB)
+    │   └── projeto.json
+    └── 05-plano-teste-v04/
+        ├── Plano teste V04.glb  # (~4,3 MB)
+        └── projeto.json
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75) e
+  prateada lunar à noite (`#9ab8e8`, 0.62–0.84), `shadow.mapSize = 2048x2048`,
+  `PCFSoftShadowMap`, `fitSunShadowCamera()` ajustado ao `Box3`,
+  `HemisphereLight`, `RoomEnvironment`, `ShadowMaterial` no plano de chão
+  (`y = -0.003`), degradê dinâmico de estúdio (`createStudioBackdrop()`),
+  `THREE.FogExp2` e nuvens cúmulo volumosas sincronizadas com a atmosfera
+  (`createCloudSystem()`).
+
+--------------------------------------------------------------------------------
+4. SISTEMA SOLAR CONTÍNUO 24H (SOL ↔ LUA) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Cálculo astronômico NOAA/Spencer em ciclo contínuo `00:00`–`24:00` com arraste
+  interativo 3D do Sol/Lua via `THREE.Raycaster`, transição contínua Sol ↔ Lua
+  no horizonte, acendimento automático de `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` e
+  faróis dos carros, e detecção automática de `NORTE_` no `.glb` (sobrescrita
+  por `config.norteGraus` no modo `?dev=1`).
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_GRAMA`: tapete curvo multi-segmento + moitas altas (20–30%, `1.6x`–`2.4x`,
+  balanço amplo no vento) + canteiros densos de flores silvestres (`densidadeFlores`
+  `0.0`–`2.5`) + borboletas sobrevoando `flowerPatches` (`createButterflySystem`).
+- `MAT_CAMINHO`: trilha de terra batida triplanar (`#8a7056`–`#6b543f`), fusão
+  orgânica de bordas via `aEdgeDist` + FBM multi-oitava, tufos baixos e pedras
+  embutidas nas margens, extração ponta-a-ponta (duplo Dijkstra + reamostragem
+  uniforme), distribuição estratificada `[0.02, 0.98]`, fluxo contínuo sem
+  vai-e-vem (fade 6%) e raycast vertical para pedestres e animais low-poly.
+- `MAT_ASFALTO` / `ROTA_CARRO_`, `MAT_CALCADA` / `ROTA_PEDESTRE_`,
+  `MAT_COPA_PINHEIRO` / `PINHEIRO_`, `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`,
+  `MAT_TRONCO`, `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`, `MAT_AGUA`, `MAT_TERRENO`,
+  `MAT_PEDRA` / `PEDRA_`, `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` /
+  `LUZ_`, `MAT_FUMACA` / `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`,
+  `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, CURADORIA (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles públicos: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` (dock, painel solar e arraste 3D do Sol/Lua), Clima/Vento
+  (`V`), Corte de solo (`G`), Tráfego (`T`), Maquete branca (`M`), clique interativo
+  na água, Ficha técnica recolhível, nuvens cúmulo, borboletas e aves.
+- Controles de curadoria (`?dev=1`): painel recolhível **Ferramentas Dev** com
+  interruptores em tempo real, **Densidade de flores**, **Escala urbana**,
+  **Nuvens**, **Localização e Norte (Carta Solar)**, presets iniciais, **Salvar
+  no projeto** (salva `Projetos/<pasta>/projeto.json` e regenera `models.json`),
+  **Copiar JSON** (formato `projeto.json`) e **Link público** (`/?projeto=<id>`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Organizar cada projeto em `Projetos/<pasta>/` com `projeto.json` +
+     índice consolidado `models.json`.
+  4. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

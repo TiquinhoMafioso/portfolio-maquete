@@ -1,0 +1,22 @@
+# Changelog
+
+## V04 — 2026-12-06
+- Extraído o sistema completo de rotas automáticas (`MAT_ASFALTO`, `MAT_CALCADA`, `MAT_CAMINHO`, `ROTA_CARRO_`, `ROTA_PEDESTRE_`), tráfego de carros, pedestres/ciclistas/gatos, animais e orquestração de parque (`MAT_GRAMA_PARQUE`) de `app.js` para o novo módulo ES `js/urbanLife.js`.
+- Integrado `createUrbanLifeSystem` com injeção explícita de dependências em `app.js`, preservando integralmente `?dev=1`, atalho `T`, qualidade gráfica (`js/quality.js`), áudio, Maquete Branca e `disposeObject3D()`.
+- Reduzido `app.js` de 524,5 KB para ~423 KB (abaixo do limite de 512 KB do diff preview), mantendo integridade total até `init();`.
+
+## V03 — 2026-12-06
+- Adicionado botão compacto Play/Pause (`#btnPlayTime`) na barra inferior entre o divisor de `Carta Solar` e o controle de `Hora` (`index.html`, `styles.css`).
+- Implementada passagem contínua e independente de FPS do relógio solar (`TIME_PLAY_SPEED = 0.65` h/s) no loop `animate` com sincronização em tempo real do slider, `HH:MM`, Sol/Lua, céu, luzes noturnas e vagalumes (`app.js`).
+- Adicionada pausa automática ao interagir manualmente com o slider de hora (ou arrastar Sol/Lua), selecionar vista com hora fixa ou trocar de projeto, além do atalho de teclado `P`.
+
+## V02 — 2026-12-06
+- Criado módulo `js/quality.js` com presets públicos (`low`, `medium`, `high`), detecção automática de dispositivo/GPU na primeira visita e persistência em `localStorage` (`portfolio_quality_tier`).
+- Integrada troca em tempo real sem recarregar `.glb`: `pixelRatio` e `shadow.mapSize` (com descarte do `shadow.map` antigo) em `app.js`, densidade de grama/flores/vagalumes em `js/grass.js`, limite de `PointLight`s reais preservando emissivos/halos em `js/lighting.js` e escala de entidades/nuvens/borboletas no loop `animate`.
+- Adicionado seletor compacto de qualidade (`BAIXO` / `MÉDIO` / `ALTO`) ao lado do botão `SOM` no canto superior direito (`index.html`, `styles.css`).
+
+## V01 — 2026-12-06
+- Corrigida persistência do ângulo de Norte (`norteGraus`) em `?dev=1` ao salvar no projeto e copiar JSON (`app.js`).
+- Slider do Norte agora atualiza `activeProjectConfig.norteGraus` em tempo real e mantém compatibilidade na leitura de chaves legadas.
+- Garantida prioridade do `norteGraus` salvo após carregar o `.glb` (fallback `NORTE_` / `0°`) e isolamento de cópia em memória ao trocar de projeto.
+- Verificada preservação integral de `config.norteGraus` em `server.ps1` (`projeto.json` e `models.json`).

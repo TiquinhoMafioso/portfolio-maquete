@@ -1,0 +1,165 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V21)
+================================================================================
+Versão: V21
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V21 (em relação à V20):
+- Aprimoramento completo da vegetação de `MAT_GRAMA` no `app.js`, integrado ao
+  painel `?dev=1`, `index.html`, `models.json` e `server.ps1`:
+  * Regiões com tufos de grama maiores (`Procedural_MAT_GRAMA_TallClumps`,
+    `createTallGrassTuftGeometry`):
+    - Ruído espacial 2D (`x, z`) delimita manchas orgânicas (~20% a 30% da área
+      do gramado, evitando o miolo/beira de `MAT_CAMINHO` e áreas abaixo de
+      `waterY`).
+    - Dentro dessas manchas, gera tufos volumosos de 5 lâminas arqueadas (até
+      4.600 instâncias, escala vertical `1.6×` a `2.4×`, maior abertura das
+      folhas e variação tonal entre verde-oliva e pontas douradas/claras).
+    - Shader de vento parametrizado (`createWeatherglassGrassMaterial({
+      windScale: 1.58 })`) confere balanço visivelmente mais amplo às moitas
+      altas nos modos `Calmo`, `Brisa` e `Vento`.
+  * Aumento de 3× a 4× e agrupamento orgânico de flores silvestres
+    (`Procedural_MAT_GRAMA_Wildflowers`, `createWildflowerGeometry`):
+    - Densidade ampliada para ~1.840 flores no padrão `1.0×` (pool embaralhado
+      de até 4.600 instâncias suportando `densidadeFlores` de `0.0` a `2.5` em
+      tempo real via `InstancedMesh.count`).
+    - Geometria leve com caule fino + 4 pétalas, alturas de caule variadas e
+      agrupamento por ruído espacial em canteiros naturais (núcleos densos e
+      bolsões esparsos), com paleta delicada via `instanceColor` (amarelo-campo,
+      branco, lilás/azul-claro e acentos coral/alaranjados) e registro automático
+      das manchas floridas (`flowerPatches`).
+  * Borboletas estilizadas sobrevoando as flores (`createButterflySystem`):
+    - 10 a 18 borboletas low-poly com duas asas esculpidas articuladas no eixo
+      central em batimento senoidal (tons amarelo-claro, branco, azul-celeste e
+      laranja-monarca).
+    - Voam em curvas orgânicas 3D (Lissajous/harmônicos) entre `0.15` e `0.90`
+      unidades acima das manchas `flowerPatches`, com descida, pouso breve e
+      decolagem ocasionais perto das flores.
+    - Sincronizadas com o ciclo solar: ativas com o Sol acima do horizonte e
+      fade-out suave no entardecer/noite.
+  * Controles em `?dev=1`, `models.json`, Maquete Branca e memória:
+    - Novas chaves em `config` salvas via `POST /api/save-config` e **Copiar
+      JSON**: `borboletas` (boolean, padrão `true`) e `densidadeFlores` (`0.0` a
+      `2.5`, passo `0.1`, padrão `1.0`), com atualização instantânea em `?dev=1`
+      e aplicação automática no link público (`/`).
+    - No modo **Maquete branca**, moitas altas e flores alternam para
+      `whiteMeadowMaterial` com tons neutros por instância (`clayInstanceColors`)
+      e as borboletas são ocultadas automaticamente.
+    - Limpeza completa de geometrias, materiais e instâncias garantida em
+      `disposeObject3D()` e `clearDynamicSceneState()`.
+- Sincronização automática de `LISTA_MATERIAIS_SKETCHUP.txt` e criação de
+  `Versões/V21.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos).
+  * Link Público: `http://localhost:8080/`
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública limpa + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .dev-panel
+├── app.js                       # Three.js, moitas/flores/borboletas MAT_GRAMA,
+│                                # fluxo ponta-a-ponta, borda orgânica MAT_CAMINHO,
+│                                # Sol↔Lua 24h, Carta Solar, nuvens, tráfego e água
+├── models.json                  # Catálogo curado + fichaTecnica + config
+├── server.ps1                   # Servidor HTTP local (/api/models, /api/save-config)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V21)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica e config
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75) e
+  prateada lunar à noite (`#9ab8e8`, 0.62–0.84), `shadow.mapSize = 2048x2048`,
+  `PCFSoftShadowMap`, `fitSunShadowCamera()` ajustado ao `Box3`,
+  `HemisphereLight`, `RoomEnvironment`, `ShadowMaterial` no plano de chão
+  (`y = -0.003`), degradê dinâmico de estúdio (`createStudioBackdrop()`),
+  `THREE.FogExp2` e nuvens cúmulo volumosas sincronizadas com a atmosfera
+  (`createCloudSystem()`).
+
+--------------------------------------------------------------------------------
+4. SISTEMA SOLAR CONTÍNUO 24H (SOL ↔ LUA) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Cálculo astronômico NOAA/Spencer em ciclo contínuo `00:00`–`24:00`:
+  * Dia (`el > 0°`): Sol dourado, iluminação e sombras solares reais conforme
+    latitude, longitude, data e Norte do projeto; borboletas ativas.
+  * Noite (`el <= 0°`): Lua prateada na trajetória noturna antipodal, luz lunar
+    fria suave, névoa/céu noturno, fade-out das borboletas e acendimento
+    automático de `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` e faróis dos carros.
+- Arraste interativo 3D: clicar e arrastar diretamente a esfera do Sol ou da Lua
+  na viewport percorre as 24 horas continuamente.
+- Marcador `NORTE_` no `.glb`: detectado automaticamente ao carregar o modelo;
+  usado como padrão quando `config.norteGraus` for `null` e sobreposto quando o
+  desenvolvedor calibrar e salvar `norteGraus` no modo `?dev=1`.
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_GRAMA`: tapete curvo multi-segmento + moitas altas (20–30%, `1.6x`–`2.4x`,
+  balanço amplo no vento) + canteiros densos de flores silvestres (3x–4x,
+  ajustáveis via `densidadeFlores` `0.0`–`2.5`) + borboletas sobrevoando
+  `flowerPatches` (`createButterflySystem`).
+- `MAT_CAMINHO`: trilha de terra batida triplanar (`#8a7056`–`#6b543f`), fusão
+  orgânica de bordas via `aEdgeDist` + FBM multi-oitava, tufos baixos e pedras
+  embutidas nas margens, extração ponta-a-ponta (duplo Dijkstra + reamostragem
+  uniforme), distribuição estratificada `[0.02, 0.98]`, fluxo contínuo sem
+  vai-e-vem (fade 6%) e raycast vertical para pedestres e animais low-poly.
+- `MAT_ASFALTO` e `ROTA_CARRO_`: asfalto triplanar mundial e tráfego estilizado.
+- `MAT_CALCADA` e `ROTA_PEDESTRE_`: concreto claro / piso intertravado mundial
+  e pedestres articulados em fluxo contínuo ponta-a-ponta.
+- `MAT_COPA_PINHEIRO` / `PINHEIRO_` e `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`:
+  coníferas com ramos pendentes vs. folhosas arredondadas.
+- `MAT_TRONCO` e `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`: casca escura e clara.
+- `MAT_AGUA`, `MAT_TERRENO`, `MAT_PEDRA` / `PEDRA_`, `MAT_CORTE_SOLO`,
+  `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` / `FUMACA_`,
+  `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, CURADORIA (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles públicos: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` (dock, painel solar e arraste 3D do Sol/Lua), Clima/Vento
+  (`V`), Corte de solo (`G`), Tráfego (`T`), Maquete branca (`M`), clique interativo
+  na água, Ficha técnica recolhível, nuvens cúmulo, borboletas e aves.
+- Controles de curadoria (`?dev=1`): painel recolhível **Ferramentas Dev** com
+  interruptores em tempo real (incluindo **Borboletas**), slider **Densidade de
+  flores** (`0.0`–`2.5`), **Escala urbana**, sliders de **Nuvens**,
+  **Localização e Norte (Carta Solar)**, presets iniciais, **Salvar no projeto**
+  (`POST /api/save-config`), **Copiar JSON** e **Link público** (`/?projeto=...`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

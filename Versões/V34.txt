@@ -1,0 +1,151 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V34)
+================================================================================
+Versão: V34
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V34 (em relação à V33):
+- Refinado completamente o acabamento orgânico das margens de `MAT_AGUA` em
+  `js/water.js` e a transição ciliar/solo úmido no `app.js` para eliminar a
+  borda poligonal reta artificial e a faixa espessa unilateral de espuma:
+  1. DISSOLUÇÃO SUAVE DE BORDA (FEATHERING) E ESPUMA SIMÉTRICA EM `js/water.js`:
+     - Adicionada função exportada `buildWaterBankField(waterMeshes, siteBox, disposableTextures)`:
+       * Extrai automaticamente todos os segmentos horizontais de margem nos
+         **dois lados** de canais/lagos `MAT_AGUA` (excluindo apenas as bordas
+         externas do corte de diorama da maquete).
+       * Rasteriza um campo de distância simétrico (`DataTexture` `192×192`,
+         `LinearFilter`, acelerado por grade espacial `16×16` em < 6 ms,
+         registrado em `disposableTextures`), funcionando com precisão mesmo em
+         malhas simples de 2 triângulos do SketchUp.
+     - No fragment shader de `MAT_AGUA` (`architectural-water-v6-feathered-banks`):
+       * Amostra `uBankDistMap` e distorce a distância de margem com ruído FBM
+         em 2 escalas em coordenadas mundiais (`vWorldPos.xz`).
+       * Aplica fade suave de opacidade (`bankFeather`, `alpha` caindo até
+         `~0.0–0.06` na linha de contato) dissolvendo completamente a linha
+         reta entre água e terra, mantendo intactas as faces verticais de corte
+         lateral (`abs(vWorldNormal.y) < 0.35`, menisco luminoso, god rays e
+         micro-bolhas) e quedas d'água internas.
+       * Removida a faixa grossa unilateral azul-clara; substituída por um
+         filete bem fino, delicado e fragmentado de menisco/espuma branca
+         (`#eef9fa`) quebrado por FBM de alta frequência de forma simétrica nas
+         duas margens.
+       * Cáusticas Voronoi atenuadas suavemente na extremidade da borda
+         (`causticEdgeFade`) para não terminarem de forma brusca.
+  2. FAIXA ORGÂNICA DE SOLO ÚMIDO + SEIXOS RASOS/SUBMERSOS NO `app.js`:
+     - `createSeamlessGroundMaterial` (`MAT_GRAMA` / `MAT_TERRENO`) agora consome
+       `waterBankData` (`uBankDistMap`, `uBankBounds`, `uBankMaxDist`,
+       `uHasBankField`) para escurecer e umedecer o solo em uma faixa irregular
+       (distorcida por FBM) nas duas margens (`roughness` reduzida até `~0.22`),
+       com desativação explícita via `(1.0 - uClayMode)` no modo `Maquete branca`.
+     - `scatterShorelineDetails()` guiado pelos segmentos reais de margem
+       (`waterBankData.bankSegments` + `THREE.Raycaster` vertical): espalha até
+       `540` seixos/pedras de rio pequenos e médios (`Procedural_Shore_Pebbles`,
+       ~58% submersos no leito raso visíveis pela água cristalina e ~42% na
+       margem úmida, integrados a `isPathStone` + `clayInstanceColors`).
+  3. VEGETAÇÃO CILIAR EM TOUCEIRAS ESPAÇADAS (JUNCOS E TABOAS):
+     - `createReedGeometry()` aprimorada para tufos arqueados de 7 lâminas
+       curvas multi-segmento (`Procedural_Shore_Reeds`, até `380` touceiras).
+     - Nova `createCattailGeometry()` criando grupos de taboas
+       (`Procedural_Shore_Cattails`, até `140` instâncias): 2 caules verde-oliva
+       com espigas cilíndricas marrom-avermelhadas (`#6e341f`–`#8a4224`) no
+       topo + 4 folhas estreitas em espada na base.
+     - Posicionamento em touceiras orgânicas espaçadas (ruído espacial 2D com
+       vãos naturais entre grupos, nunca uma fileira uniforme) exatamente sobre
+       a linha de transição água-terra nos dois lados do canal, ambas com vento
+       sincronizado (`attachWindShader`) e suporte completo a `Maquete branca`
+       (`isMeadowScatter` + `whiteMeadowMaterial` + `clayInstanceColors`) e
+       limpeza automática em `disposeObject3D()`.
+  4. VALIDAÇÃO REAL E DOCUMENTAÇÃO:
+     - Validados `app.js`, `js/water.js`, `js/audio.js` e `js/clouds.js` com
+       parser real V8 (`--check`) + TypeScript 6.0 (`getSyntacticDiagnostics`)
+       + checagem AST: `0` erros de sintaxe, `0` duplicatas top-level e `0`
+       vazamentos de globais implícitas; integração com `js/audio.js` e
+       `uRipples` preservada.
+     - Atualizado `LISTA_MATERIAIS_SKETCHUP.txt` e gerado `Versões/V34.txt`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules nativos (`app.js`, `js/audio.js`, `js/clouds.js`, `js/water.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos incl. `js/` e `Audio/`).
+  * Link Público: `http://localhost:8080/` (ou `http://localhost:8080/?projeto=02-praca`)
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública (incl. #btn-audio) + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .audio-toggle-btn
+├── app.js                       # Orquestrador Three.js (13.441 linhas, 0 erros V8/TS)
+├── js/
+│   ├── audio.js                 # Paisagem sonora espacial Web Audio API (919 linhas)
+│   ├── clouds.js                # Nuvens 3D volumétricas por Raymarching (697 linhas)
+│   └── water.js                 # Água cristalina MAT_AGUA, feathering de margens, corte com god rays, ripples e splash (1.304 linhas)
+├── models.json                  # Índice consolidado gerado p/ hospedagem estática
+├── server.ps1                   # Servidor local (Projetos/, projeto.json, MIME js/áudio)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, Projetos/, js/, VXX, sintaxe real)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Audio/                       # (Opcional) Arquivos rio/vento/passaros/noite/trafego.{mp3,ogg}
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V34)
+└── Projetos/
+    ├── 01-casa-modular/         # Casa modular.glb + projeto.json
+    ├── 02-praca/                # Praça.glb + projeto.json (fichaTecnica + config)
+    ├── 03-plano-teste/          # Plano teste.glb + projeto.json
+    ├── 04-plano-teste-v03/      # Plano teste V03.glb + projeto.json
+    └── 05-plano-teste-v04/      # Plano teste V04.glb + projeto.json
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, SOMBRAS, SOL ↔ LUA 24H, ÁGUA, NUVENS 3D, VIDA NA CENA E ÁUDIO
+--------------------------------------------------------------------------------
+- Normalização (`TARGET_MODEL_SIZE = 10`), `ACESFilmicToneMapping`, `EffectComposer`
+  + `GTAOPass` + `OutputPass`, sombras `2048x2048` `PCFSoftShadowMap`, `FogExp2`,
+  nuvens 3D volumétricas (`js/clouds.js`) e água cristalina com margens
+  dissolvidas e corte de diorama (`js/water.js`).
+- Ciclo contínuo 24h Sol ↔ Lua (NOAA/Spencer) com arraste 3D do Sol/Lua via
+  `Raycaster`, transição automática Dia/Noite e suporte ao marcador `NORTE_`.
+- Vegetação & solo: relva base (`22.000` tufos), moitas altas (`4.600`), flores
+  em canteiros orgânicos (`densidadeFlores`), borboletas (`10–18`), solo exposto
+  automático ao redor de troncos sobre `MAT_GRAMA` com raleamento sincronizado,
+  margens úmidas simétricas com seixos submersos (`540`) e touceiras ciliares
+  espaçadas de juncos (`380`) e taboas (`140`), tráfego, pedestres e animais
+  sobre `MAT_CAMINHO`/`MAT_CALCADA`.
+- Áudio espacial (`js/audio.js`): inicia silenciado (atalho `S`, fade `0.6s`),
+  âncoras por camada (`MAT_AGUA`, copas/pássaros/folhas, `MAT_ASFALTO`,
+  `MAT_CAMINHO`/`MAT_CALCADA`, vento aéreo), curva de proximidade `1.2..14.0`,
+  filtro `lowpass` `900–12.000 Hz`, pan estéreo `±0.65`, splash posicional em 3D,
+  atenuação de 35% em Maquete Branca e limpeza completa de nós em `disposeObject3D()`.
+
+--------------------------------------------------------------------------------
+4. MATERIAIS SEMÂNTICOS, INTERFACE (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Materiais e prefixos: `MAT_AGUA`, `MAT_GRAMA`, `MAT_CAMINHO`, `MAT_TERRENO`,
+  `MAT_ASFALTO` / `ROTA_CARRO_`, `MAT_CALCADA` / `ROTA_PEDESTRE_`,
+  `MAT_COPA_PINHEIRO` / `PINHEIRO_`, `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`,
+  `MAT_TRONCO`, `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`, `MAT_PEDRA` / `PEDRA_`,
+  `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` /
+  `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+- Controles públicos: Vistas (`1–3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário `00:00`–`24:00` + arraste 3D Sol/Lua, Clima/Vento (`V`), Corte de solo
+  (`G`), Tráfego (`T`), Som ambiente (`S`), Maquete branca (`M`), clique na água.
+- Controles Dev (`?dev=1`): interruptores em tempo real (`nuvens`, `somAmbiente`,
+  `aguaInterativa`, etc.), sliders (`quantidadeNuvens`, `escalaNuvens`,
+  `alturaNuvens`, `volumeSom`, `densidadeFlores`, escala urbana), Localização e
+  Norte, **Salvar no projeto** (`Projetos/<pasta>/projeto.json` + `models.json`),
+  **Copiar JSON** e **Link público**.
+- Regras permanentes em `GEMINI.md`: sincronização de `LISTA_MATERIAIS_SKETCHUP.txt`,
+  convenção `NORTE_`, estrutura `Projetos/<pasta>/`, modularização em `js/`,
+  histórico `Versões/VXX.txt` e validação obrigatória de sintaxe real (V8/TS + AST).
+================================================================================

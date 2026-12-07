@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Portfólio de Arquitetura — Visualizador 3D</title>
+  <meta name="description"
+    content="Portfólio interativo de arquitetura em 3D com estudo de insolação, modo maquete branca e vistas pré-definidas." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap"
+    rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- Mobile top bar -->
+    <header class="mobile-header">
+      <button id="menu-toggle" class="icon-btn" type="button" aria-label="Abrir lista de projetos" aria-expanded="false"
+        aria-controls="sidebar">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round">
+          <line x1="3" y1="7" x2="21" y2="7"></line>
+          <line x1="3" y1="12" x2="17" y2="12"></line>
+          <line x1="3" y1="17" x2="21" y2="17"></line>
+        </svg>
+      </button>
+      <div class="mobile-title-wrap">
+        <span class="mobile-eyebrow">Arquitetura</span>
+        <span id="mobile-project-name" class="mobile-project-name">Carregando...</span>
+      </div>
+    </header>
+
+    <!-- Backdrop for mobile drawer -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Projetos de arquitetura">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-kicker">Portfólio 3D</span>
+          <h1 class="brand-title">Arquitetura</h1>
+          <p class="brand-subtitle">Maquetes digitais interativas</p>
+        </div>
+        <button id="menu-close" class="icon-btn mobile-only" type="button" aria-label="Fechar menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round">
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-section-label">
+        <span>Projetos</span>
+        <span id="project-count" class="project-count">0</span>
+      </div>
+
+      <nav class="project-nav" aria-label="Lista de projetos">
+        <ul id="project-list" class="project-list"></ul>
+      </nav>
+
+      <footer class="sidebar-footer">
+        <p class="controls-legend">
+          <span>Girar · arrastar</span>
+          <span>Zoom · scroll / pinça</span>
+          <span>Mover · botão direito</span>
+        </p>
+      </footer>
+    </aside>
+
+    <!-- 3D Viewport -->
+    <main class="viewport" aria-label="Visualizador 3D do projeto">
+      <div id="canvas-container" class="canvas-container"></div>
+
+      <!-- Subtle active project badge (desktop) -->
+      <div class="viewport-header" aria-live="polite">
+        <span id="viewport-project-index" class="viewport-index">01</span>
+        <h2 id="viewport-project-title" class="viewport-title">Carregando...</h2>
+      </div>
+
+      <!-- Top-right quick actions: Graphics Quality + Ambient Soundscape -->
+      <div class="viewport-top-actions">
+        <!-- Graphics Quality / Performance Selector (cycles low / medium / high) -->
+        <button id="btn-quality" class="quality-toggle-btn" type="button" data-quality="high"
+          aria-label="Qualidade gráfica: Alto. Clique para alternar"
+          title="Qualidade gráfica: Alto — clique para alternar entre Baixo, Médio e Alto">
+          <svg class="quality-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 14l4-4"></path>
+            <path d="M3.34 19a10 10 0 1 1 17.32 0"></path>
+          </svg>
+          <span class="quality-bars" aria-hidden="true">
+            <span class="quality-bar quality-bar-1"></span>
+            <span class="quality-bar quality-bar-2"></span>
+            <span class="quality-bar quality-bar-3"></span>
+          </span>
+          <span id="quality-label" class="quality-label">ALTO</span>
+        </button>
+
+        <!-- Ambient Soundscape Toggle (starts muted by default; shortcut S) -->
+        <button id="btn-audio" class="audio-toggle-btn" type="button" aria-pressed="false"
+          aria-label="Ativar paisagem sonora ambiente (atalho S)" title="Som ambiente: silenciado (atalho S)">
+          <svg class="audio-icon audio-icon-muted" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+          <svg class="audio-icon audio-icon-unmuted" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <span id="audio-label" class="audio-label">Som</span>
+        </button>
+      </div>
+
+      <!-- Collapsible Project Information Panel -->
+      <section id="info-panel" class="info-panel" aria-label="Informações do projeto">
+        <button id="info-toggle" class="info-toggle" type="button" aria-expanded="true" aria-controls="info-body">
+          <span class="info-toggle-label">Ficha técnica</span>
+          <svg class="info-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <div id="info-body" class="info-body">
+          <div class="info-body-inner">
+            <div class="info-project-head">
+              <span id="info-index" class="info-index">01</span>
+              <span id="info-name" class="info-name">—</span>
+            </div>
+
+            <dl id="info-ficha" class="info-grid info-ficha-grid">
+              <div class="info-row">
+                <dt>Área</dt>
+                <dd id="ficha-area">—</dd>
+              </div>
+              <div class="info-row">
+                <dt>Localização</dt>
+                <dd id="ficha-localizacao">—</dd>
+              </div>
+              <div class="info-row">
+                <dt>Pessoas envolvidas</dt>
+                <dd id="ficha-pessoas">—</dd>
+              </div>
+              <div class="info-row">
+                <dt>Ano</dt>
+                <dd id="ficha-ano">—</dd>
+              </div>
+              <div class="info-row">
+                <dt>Softwares usados</dt>
+                <dd id="ficha-softwares">—</dd>
+              </div>
+            </dl>
+
+            <div id="info-shortcuts" class="info-shortcuts">
+              <span id="shortcut-views-hint">1–3: vistas</span>
+              <span>C: curvas</span>
+              <span>T: tráfego</span>
+              <span>S: som</span>
+              <span>R: resetar</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left Floating Panels Stack (Carta Solar Real + Ferramentas Dev when ?dev=1) -->
+      <div class="viewport-left-stack">
+        <!-- Collapsible Real Solar Chart Panel (public controls only: Date, 24h Time, Solar Arc, Readout) -->
+        <section id="solar-panel" class="solar-panel hidden" aria-label="Controles da Carta Solar">
+          <div class="solar-panel-head">
+            <button id="solar-panel-toggle" class="solar-panel-toggle" type="button" aria-expanded="true"
+              aria-controls="solar-panel-body">
+              <span class="solar-panel-title">Carta Solar</span>
+              <span id="solar-phase-badge" class="solar-phase-badge">Dia</span>
+              <span id="solar-readout" class="solar-readout">Az — · El —</span>
+              <svg class="info-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div id="solar-panel-body" class="solar-panel-body">
+            <div class="solar-panel-inner">
+              <div class="solar-location-row">
+                <span id="solar-location-readonly" class="solar-location-readonly">Umuarama - PR</span>
+                <span id="solar-status-note" class="solar-status-note">UTC-3</span>
+              </div>
+
+              <div class="solar-field">
+                <span class="solar-field-label">Data astronômica</span>
+                <div class="solar-date-presets" role="group" aria-label="Datas astronômicas">
+                  <button type="button" class="solar-chip" data-date="2026-12-21"
+                    title="Solstício de Verão (21/12)">Verão 21/12</button>
+                  <button type="button" class="solar-chip" data-date="2026-06-21"
+                    title="Solstício de Inverno (21/06)">Inverno 21/06</button>
+                  <button type="button" class="solar-chip active" data-date="2026-03-21"
+                    title="Equinócio (21/03)">Equinócio 21/03</button>
+                </div>
+                <input id="solar-date" class="solar-input" type="date" value="2026-03-21"
+                  aria-label="Selecionar data" />
+              </div>
+
+              <div class="solar-field">
+                <div class="solar-north-header">
+                  <label class="solar-field-label" for="solar-time-slider">Horário (24h)</label>
+                  <span id="solar-time-value" class="solar-north-value">15:30</span>
+                </div>
+                <input id="solar-time-slider" class="sun-slider solar-north-slider" type="range" min="0" max="24"
+                  step="0.05" value="15.5" aria-label="Horário do ciclo de 24 horas" />
+              </div>
+
+              <div class="solar-footer-row">
+                <span class="solar-drag-hint">Arraste o Sol ou a Lua na cena</span>
+                <button id="btn-solar-arc" class="solar-arc-btn active" type="button" aria-pressed="true"
+                  title="Exibir ou ocultar o arco da trajetória solar 3D na cena">
+                  Arco solar
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Collapsible Developer / Curation Panel (visible ONLY with ?dev=1) -->
+        <section id="dev-panel" class="dev-panel hidden" aria-label="Ferramentas de desenvolvedor e curadoria">
+          <div class="dev-panel-head">
+            <button id="dev-panel-toggle" class="dev-panel-toggle" type="button" aria-expanded="true"
+              aria-controls="dev-panel-body">
+              <span class="dev-badge">DEV</span>
+              <span class="dev-panel-title">Ferramentas Dev</span>
+              <span id="dev-project-label" class="dev-project-label">—</span>
+              <svg class="info-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div id="dev-panel-body" class="dev-panel-body">
+            <div class="dev-panel-inner">
+              <div class="dev-section">
+                <span class="dev-section-title">Elementos da cena</span>
+                <div class="dev-toggle-list">
+                  <label class="dev-switch-row">
+                    <span>Grama (MAT_GRAMA)</span>
+                    <input id="dev-cfg-grama" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Copas procedurais</span>
+                    <input id="dev-cfg-copas" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Pássaros</span>
+                    <input id="dev-cfg-passaros" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Borboletas</span>
+                    <input id="dev-cfg-borboletas" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Nuvens</span>
+                    <input id="dev-cfg-nuvens" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Tráfego</span>
+                    <input id="dev-cfg-trafego" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Pedestres</span>
+                    <input id="dev-cfg-pedestres" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Animais</span>
+                    <input id="dev-cfg-animais" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Ecossistema leito</span>
+                    <input id="dev-cfg-leito" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Água interativa</span>
+                    <input id="dev-cfg-agua" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Fumaça</span>
+                    <input id="dev-cfg-fumaca" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Som ambiente</span>
+                    <input id="dev-cfg-som" type="checkbox" checked />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Escala urbana (carros, pedestres e animais)</span>
+                <label class="dev-switch-row">
+                  <span>Vincular escala urbana</span>
+                  <input id="dev-cfg-vincular-escala" type="checkbox" checked />
+                </label>
+                <div class="dev-slider-group">
+                  <label class="dev-slider-field" for="dev-cfg-escala-carros">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Escala dos carros</span>
+                      <span id="dev-cfg-escala-carros-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-escala-carros" class="sun-slider dev-range-slider" type="range" min="0.25"
+                      max="3.0" step="0.05" value="1.0" aria-label="Escala dos carros" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-qtd-carros">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Quantidade de carros</span>
+                      <span id="dev-cfg-qtd-carros-val" class="dev-slider-value">4</span>
+                    </div>
+                    <input id="dev-cfg-qtd-carros" class="sun-slider dev-range-slider" type="range" min="1" max="12"
+                      step="1" value="4" aria-label="Quantidade de carros" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-escala-pedestres">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Escala dos pedestres</span>
+                      <span id="dev-cfg-escala-pedestres-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-escala-pedestres" class="sun-slider dev-range-slider" type="range" min="0.25"
+                      max="3.0" step="0.05" value="1.0" aria-label="Escala dos pedestres" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-qtd-pedestres">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Quantidade de pedestres</span>
+                      <span id="dev-cfg-qtd-pedestres-val" class="dev-slider-value">10</span>
+                    </div>
+                    <input id="dev-cfg-qtd-pedestres" class="sun-slider dev-range-slider" type="range" min="2" max="30"
+                      step="1" value="10" aria-label="Quantidade de pedestres" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-escala-animais">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Escala dos animais</span>
+                      <span id="dev-cfg-escala-animais-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-escala-animais" class="sun-slider dev-range-slider" type="range" min="0.25"
+                      max="3.0" step="0.05" value="1.0" aria-label="Escala dos animais" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-qtd-animais">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Quantidade de animais</span>
+                      <span id="dev-cfg-qtd-animais-val" class="dev-slider-value">4</span>
+                    </div>
+                    <input id="dev-cfg-qtd-animais" class="sun-slider dev-range-slider" type="range" min="1" max="12"
+                      step="1" value="4" aria-label="Quantidade de animais" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Vegetação e flores</span>
+                <div class="dev-slider-group">
+                  <label class="dev-slider-field" for="dev-cfg-altura-grama">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Altura da grama</span>
+                      <span id="dev-cfg-altura-grama-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-altura-grama" class="sun-slider dev-range-slider" type="range" min="0.35"
+                      max="1.8" step="0.05" value="1.0" aria-label="Altura da grama" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-densidade-grama">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Densidade da grama</span>
+                      <span id="dev-cfg-densidade-grama-val" class="dev-slider-value">100%</span>
+                    </div>
+                    <input id="dev-cfg-densidade-grama" class="sun-slider dev-range-slider" type="range" min="0.4"
+                      max="1.0" step="0.05" value="1.0" aria-label="Densidade da grama" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-densidade-flores">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Densidade de flores</span>
+                      <span id="dev-cfg-densidade-flores-val" class="dev-slider-value">1.0×</span>
+                    </div>
+                    <input id="dev-cfg-densidade-flores" class="sun-slider dev-range-slider" type="range" min="0"
+                      max="2.5" step="0.1" value="1.0" aria-label="Densidade de flores silvestres" />
+                  </label>
+                  <div class="dev-sub-divider" aria-hidden="true"></div>
+                  <label class="dev-switch-row"
+                    title="Ativar escalas humanas de lazer sobre áreas marcadas com MAT_GRAMA_PARQUE">
+                    <span>Pessoas na grama (parque)</span>
+                    <input id="dev-cfg-pessoas-parque" type="checkbox" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-qtd-parque">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Quantidade no parque</span>
+                      <span id="dev-cfg-qtd-parque-val" class="dev-slider-value">12</span>
+                    </div>
+                    <input id="dev-cfg-qtd-parque" class="sun-slider dev-range-slider" type="range" min="4" max="30"
+                      step="1" value="12" aria-label="Quantidade de grupos de lazer no parque" />
+                  </label>
+                  <div class="dev-sub-divider" aria-hidden="true"></div>
+                  <label class="dev-slider-field" for="dev-cfg-volume-som">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Volume do som ambiente</span>
+                      <span id="dev-cfg-volume-som-val" class="dev-slider-value">55%</span>
+                    </div>
+                    <input id="dev-cfg-volume-som" class="sun-slider dev-range-slider" type="range" min="0" max="1"
+                      step="0.05" value="0.55" aria-label="Volume master do som ambiente" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Nuvens</span>
+                <div class="dev-slider-group">
+                  <label class="dev-slider-field" for="dev-cfg-qtd-nuvens">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Quantidade</span>
+                      <span id="dev-cfg-qtd-nuvens-val" class="dev-slider-value">4</span>
+                    </div>
+                    <input id="dev-cfg-qtd-nuvens" class="sun-slider dev-range-slider" type="range" min="1" max="10"
+                      step="1" value="4" aria-label="Quantidade de nuvens" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-escala-nuvens">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Escala</span>
+                      <span id="dev-cfg-escala-nuvens-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-escala-nuvens" class="sun-slider dev-range-slider" type="range" min="0.4"
+                      max="2.5" step="0.05" value="1.0" aria-label="Escala das nuvens" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-altura-nuvens">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Altura</span>
+                      <span id="dev-cfg-altura-nuvens-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-altura-nuvens" class="sun-slider dev-range-slider" type="range" min="0.4"
+                      max="2.2" step="0.05" value="1.0" aria-label="Altura das nuvens" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Localização e Norte (Carta Solar)</span>
+                <div class="solar-field">
+                  <label class="solar-field-label" for="solar-city">Cidade</label>
+                  <select id="solar-city" class="solar-input">
+                    <option value="umuarama" selected>Umuarama - PR</option>
+                    <option value="curitiba">Curitiba - PR</option>
+                    <option value="saopaulo">São Paulo - SP</option>
+                    <option value="brasilia">Brasília - DF</option>
+                    <option value="custom">Personalizado</option>
+                  </select>
+                </div>
+                <div class="solar-coords-row">
+                  <label class="solar-field">
+                    <span class="solar-field-label">Latitude</span>
+                    <input id="solar-lat" class="solar-input" type="number" step="0.01" min="-90" max="90"
+                      value="-23.76" />
+                  </label>
+                  <label class="solar-field">
+                    <span class="solar-field-label">Longitude</span>
+                    <input id="solar-lon" class="solar-input" type="number" step="0.01" min="-180" max="180"
+                      value="-53.32" />
+                  </label>
+                </div>
+                <div class="solar-field">
+                  <div class="solar-north-header">
+                    <label class="solar-field-label" for="solar-north-slider">Norte do projeto</label>
+                    <span id="solar-north-badge" class="solar-north-badge hidden"
+                      title="Ângulo detectado automaticamente via objeto NORTE_ no .glb">NORTE_</span>
+                    <span id="solar-north-value" class="solar-north-value">0°</span>
+                  </div>
+                  <input id="solar-north-slider" class="sun-slider solar-north-slider" type="range" min="0" max="360"
+                    step="1" value="0" aria-label="Ângulo do Norte em graus" />
+                </div>
+              </div>
+
+              <div class="dev-section dev-views-section">
+                <div class="dev-views-head">
+                  <span class="dev-section-title">Vistas de câmera</span>
+                  <span id="dev-views-mode-badge" class="dev-views-badge">Padrão</span>
+                </div>
+                <button id="btn-dev-capture-view" class="dev-btn dev-btn-capture" type="button"
+                  title="Capturar enquadramento atual da câmera como nova vista">
+                  + Capturar vista atual
+                </button>
+                <label class="dev-switch-row"
+                  title="Ao capturar ou atualizar uma vista, salvar também o horário solar atual">
+                  <span>Vincular horário do Sol</span>
+                  <input id="dev-view-link-hour" type="checkbox" />
+                </label>
+                <div id="dev-views-list" class="dev-views-list" aria-label="Lista de vistas personalizadas do projeto">
+                </div>
+                <button id="btn-dev-reset-views" class="dev-btn dev-btn-subtle" type="button"
+                  title="Limpar vistas personalizadas e voltar às 3 vistas automáticas">
+                  Restaurar vistas padrão
+                </button>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Curvas de Nível</span>
+                <label class="dev-switch-row">
+                  <span>Ativar ao abrir</span>
+                  <input id="dev-cfg-curvas" type="checkbox" />
+                </label>
+                <div class="dev-preset-grid">
+                  <label class="solar-field">
+                    <span class="solar-field-label">Equidistância</span>
+                    <select id="dev-cfg-curvas-step" class="solar-input">
+                      <option value="0.5">0,5 m</option>
+                      <option value="1" selected>1 m</option>
+                      <option value="2">2 m</option>
+                      <option value="5">5 m</option>
+                    </select>
+                  </label>
+                  <label class="solar-field">
+                    <span class="solar-field-label">Curva mestra</span>
+                    <select id="dev-cfg-curvas-mestra" class="solar-input">
+                      <option value="5" selected>A cada 5</option>
+                      <option value="10">A cada 10</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="dev-slider-field" for="dev-cfg-curvas-opacidade">
+                  <div class="dev-slider-head">
+                    <span class="solar-field-label">Opacidade</span>
+                    <span id="dev-cfg-curvas-opacidade-val" class="dev-slider-value">72%</span>
+                  </div>
+                  <input id="dev-cfg-curvas-opacidade" class="sun-slider dev-range-slider" type="range" min="0.2"
+                    max="1.0" step="0.05" value="0.72" aria-label="Opacidade das curvas de nível" />
+                </label>
+                <label class="dev-switch-row">
+                  <span>Ocultar grama ao exibir curvas</span>
+                  <input id="dev-cfg-curvas-ocultar-grama" type="checkbox" checked />
+                </label>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Ficha Técnica</span>
+                <div class="dev-ficha-fields">
+                  <div class="dev-preset-grid">
+                    <label class="solar-field" for="dev-ficha-area">
+                      <span class="solar-field-label">Área</span>
+                      <input id="dev-ficha-area" class="solar-input" type="text" placeholder="Ex.: 180 m²" />
+                    </label>
+                    <label class="solar-field" for="dev-ficha-ano">
+                      <span class="solar-field-label">Ano</span>
+                      <input id="dev-ficha-ano" class="solar-input" type="text" placeholder="Ex.: 2026" />
+                    </label>
+                  </div>
+                  <label class="solar-field" for="dev-ficha-localizacao">
+                    <span class="solar-field-label">Localização</span>
+                    <input id="dev-ficha-localizacao" class="solar-input" type="text" placeholder="Ex.: Umuarama, PR" />
+                  </label>
+                  <label class="solar-field" for="dev-ficha-pessoas">
+                    <span class="solar-field-label">Pessoas envolvidas</span>
+                    <input id="dev-ficha-pessoas" class="solar-input" type="text" placeholder="Ex.: Luís Gustavo Pereira" />
+                  </label>
+                  <label class="solar-field" for="dev-ficha-softwares">
+                    <span class="solar-field-label">Softwares usados</span>
+                    <input id="dev-ficha-softwares" class="solar-input" type="text" placeholder="Ex.: SketchUp, Revit, D5 Render" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
+                <span class="dev-section-title">Presets iniciais</span>
+                <div class="dev-preset-grid">
+                  <label class="solar-field">
+                    <span class="solar-field-label">Modo solar</span>
+                    <select id="dev-cfg-modo-solar" class="solar-input">
+                      <option value="livre">Livre</option>
+                      <option value="carta">Carta Solar</option>
+                    </select>
+                  </label>
+                  <label class="solar-field">
+                    <span class="solar-field-label">Hora inicial</span>
+                    <input id="dev-cfg-hora" class="solar-input" type="number" step="0.25" min="0" max="24"
+                      value="15.5" />
+                  </label>
+                  <label class="solar-field">
+                    <span class="solar-field-label">Clima</span>
+                    <select id="dev-cfg-clima" class="solar-input">
+                      <option value="calmo">Calmo</option>
+                      <option value="brisa">Brisa</option>
+                      <option value="vento">Vento</option>
+                    </select>
+                  </label>
+                  <label class="solar-field">
+                    <span class="solar-field-label">Corte de solo</span>
+                    <select id="dev-cfg-corte-solo" class="solar-input">
+                      <option value="geologico">Geológico</option>
+                      <option value="liso">Base lisa</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="dev-slider-field" for="dev-cfg-intensidade-luzes">
+                  <div class="dev-slider-head">
+                    <span class="solar-field-label">Intensidade das luzes noturnas</span>
+                    <span id="dev-cfg-intensidade-luzes-val" class="dev-slider-value">1.00×</span>
+                  </div>
+                  <input id="dev-cfg-intensidade-luzes" class="sun-slider dev-range-slider" type="range" min="0.3"
+                    max="2.0" step="0.05" value="1.0" aria-label="Intensidade das luzes noturnas" />
+                </label>
+              </div>
+
+              <div class="dev-section dev-glb-stats">
+                <span class="dev-section-title">Métricas do modelo (.glb)</span>
+                <dl class="dev-meta-grid">
+                  <div class="dev-meta-row">
+                    <dt>Arquivo</dt>
+                    <dd id="meta-filename">—</dd>
+                  </div>
+                  <div class="dev-meta-row">
+                    <dt>Tamanho</dt>
+                    <dd id="meta-filesize">—</dd>
+                  </div>
+                  <div class="dev-meta-row">
+                    <dt>Proporção (L×P×A)</dt>
+                    <dd id="meta-dimensions">—</dd>
+                  </div>
+                  <div class="dev-meta-row">
+                    <dt>Geometria</dt>
+                    <dd id="meta-geometry">—</dd>
+                  </div>
+                  <div class="dev-meta-row">
+                    <dt>Materiais</dt>
+                    <dd id="meta-materials">—</dd>
+                  </div>
+                </dl>
+              </div>
+
+              <div class="dev-actions">
+                <button id="btn-dev-save" class="dev-btn dev-btn-primary" type="button">
+                  Salvar no projeto
+                </button>
+                <div class="dev-actions-row">
+                  <button id="btn-dev-copy-json" class="dev-btn" type="button"
+                    title="Copiar JSON de configuração para models.json">
+                    Copiar JSON
+                  </button>
+                  <button id="btn-dev-copy-public" class="dev-btn" type="button"
+                    title="Copiar link público limpo deste projeto">
+                    Copiar link
+                  </button>
+                  <button id="btn-dev-open-public" class="dev-btn dev-btn-icon" type="button"
+                    title="Abrir link público em nova aba" aria-label="Abrir link público em nova aba">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                      <polyline points="15 3 21 3 21 9"></polyline>
+                      <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                  </button>
+                </div>
+                <p id="dev-status-msg" class="dev-status-msg" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Minimalist Bottom Floating Dock -->
+      <div class="viewport-dock" role="toolbar" aria-label="Controles de visualização">
+        <!-- Preset Camera Views (dynamically populated from config.vistas or default fallback) -->
+        <div class="dock-group view-presets" role="group" aria-label="Vistas de câmera">
+          <div id="view-buttons-slot" class="view-buttons-slot">
+            <button type="button" class="dock-btn view-btn active" data-view="perspective" aria-pressed="true"
+              title="Vista em perspectiva (1)">
+              Perspectiva
+            </button>
+            <button type="button" class="dock-btn view-btn" data-view="front" aria-pressed="false"
+              title="Vista frontal (2)">
+              Frontal
+            </button>
+            <button type="button" class="dock-btn view-btn" data-view="aerial" aria-pressed="false"
+              title="Vista aérea (3)">
+              Aérea
+            </button>
+          </div>
+          <span class="dock-divider" aria-hidden="true"></span>
+          <button id="btn-reset-camera" class="dock-icon-btn" type="button" title="Resetar câmera (R)"
+            aria-label="Resetar câmera">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Solar Mode, Time of Day, Climate & Finish Controls -->
+        <div class="dock-group studio-tools">
+          <div class="solar-mode-switch" role="group" aria-label="Modo de iluminação solar">
+            <button id="btn-mode-free" class="dock-btn mode-btn active" type="button" data-solar-mode="free"
+              aria-pressed="true" title="Modo Atmosférico / Livre (06h às 22h)">
+              Livre
+            </button>
+            <button id="btn-mode-real" class="dock-btn mode-btn" type="button" data-solar-mode="real"
+              aria-pressed="false" title="Modo Carta Solar Real (estudo de insolação por cidade e data)">
+              Carta Solar
+            </button>
+          </div>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <button id="btnPlayTime" class="dock-icon-btn time-play-btn" type="button" aria-pressed="false"
+            title="Avançar / pausar horário" aria-label="Avançar horário do dia automaticamente (atalho P)">
+            <svg class="time-icon-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="7 4.5 20 12 7 19.5 7 4.5"></polygon>
+            </svg>
+            <svg class="time-icon-pause" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4.5" width="4.2" height="15" rx="1"></rect>
+              <rect x="13.8" y="4.5" width="4.2" height="15" rx="1"></rect>
+            </svg>
+          </button>
+
+          <label class="sun-control" for="time-slider" title="Horário do dia">
+            <svg class="sun-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2" x2="12" y2="4.5"></line>
+              <line x1="12" y1="19.5" x2="12" y2="22"></line>
+              <line x1="4.93" y1="4.93" x2="6.7" y2="6.7"></line>
+              <line x1="17.3" y1="17.3" x2="19.07" y2="19.07"></line>
+              <line x1="2" y1="12" x2="4.5" y2="12"></line>
+              <line x1="19.5" y1="12" x2="22" y2="12"></line>
+              <line x1="4.93" y1="19.07" x2="6.7" y2="17.3"></line>
+              <line x1="17.3" y1="6.7" x2="19.07" y2="4.93"></line>
+            </svg>
+            <span class="sun-label">Hora</span>
+            <input id="time-slider" class="sun-slider" type="range" min="0" max="24" step="0.05" value="15.5"
+              aria-label="Horário do dia (00:00 às 24:00)" />
+            <span id="time-value" class="sun-value">15:30</span>
+          </label>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <button id="btn-weather" class="dock-btn weather-btn" type="button"
+            title="Alternar intensidade do vento e clima (V)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"></path>
+              <path d="M9.6 4.6A2 2 0 1 1 11 8H2"></path>
+              <path d="M12.6 19.4A2 2 0 1 0 14 16H2"></path>
+            </svg>
+            <span id="weather-label">Brisa</span>
+          </button>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <button id="btn-traffic" class="dock-btn traffic-btn active" type="button" aria-pressed="true"
+            title="Ativar ou pausar/ocultar tráfego de veículos (T)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 17h14v-5l-2-5H7l-2 5v5Z"></path>
+              <circle cx="7.5" cy="17.5" r="1.5"></circle>
+              <circle cx="16.5" cy="17.5" r="1.5"></circle>
+              <path d="M6.2 12h11.6"></path>
+            </svg>
+            <span id="traffic-label">Tráfego</span>
+          </button>
+
+          <span class="dock-divider" aria-hidden="true"></span>
+
+          <button id="btn-contours" class="dock-btn contours-btn" type="button" aria-pressed="false"
+            title="Exibir ou ocultar curvas de nível topográficas (C)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 17c3-4 6-6 9-6s6 2 9 6"></path>
+              <path d="M5 13c2.2-3 4.6-4.5 7-4.5s4.8 1.5 7 4.5"></path>
+              <path d="M8 9.2c1.3-1.5 2.6-2.2 4-2.2s2.7.7 4 2.2"></path>
+            </svg>
+            <span id="contours-label">Curvas</span>
+          </button>
+
+          <span id="dock-divider-clay" class="dock-divider" aria-hidden="true" hidden></span>
+
+          <button id="btn-clay-mode" class="dock-btn clay-btn" type="button" aria-pressed="false"
+            title="Alternar entre modo texturizado e Maquete Branca (M)" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2 3 7l9 5 9-5-9-5Z"></path>
+              <path d="m3 12 9 5 9-5"></path>
+              <path d="m3 17 9 5 9-5"></path>
+            </svg>
+            <span id="clay-mode-label">Maquete branca</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading Indicator -->
+      <div id="loader-overlay" class="loader-overlay" role="status" aria-live="polite">
+        <div class="loader-card">
+          <div class="loader-header">
+            <span class="loader-label">Carregando maquete</span>
+            <span id="loader-percent" class="loader-percent">0%</span>
+          </div>
+          <div class="loader-track">
+            <div id="loader-bar" class="loader-bar"></div>
+          </div>
+          <p id="loader-name" class="loader-name">Preparando cena...</p>
+        </div>
+      </div>
+
+      <!-- Error / Empty State -->
+      <div id="status-overlay" class="status-overlay hidden" role="alert">
+        <div class="status-card">
+          <h3 id="status-title" class="status-title">Aviso</h3>
+          <p id="status-message" class="status-message"></p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+
+</html>

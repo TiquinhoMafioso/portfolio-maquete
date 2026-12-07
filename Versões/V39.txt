@@ -1,0 +1,147 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V39)
+================================================================================
+Versão: V39
+Data: 06/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V39 (em relação à V38):
+- Atualizado o card público **FICHA TÉCNICA** (`index.html`, `styles.css`,
+  `app.js` e `server.ps1`) para exibir os dados arquitetônicos do projeto no
+  lugar das métricas técnicas do `.glb`, com edição ao vivo e persistência
+  completa via painel `?dev=1`:
+  1. NOVO CARD PÚBLICO **FICHA TÉCNICA**:
+     - Substituídas as 5 linhas técnicas anteriores pelas 5 linhas
+       arquitetônicas (preservando cabeçalho `índice + título` e rodapé de
+       atalhos `1–N: vistas`, `C: curvas`, `M: maquete`, `T: tráfego`,
+       `S: som`, `R: resetar` com `flex-wrap`):
+       * **Área:** formatação automática em `m²` (`formatFichaArea`: `"185"` /
+         `185` -> `"185 m²"`; valores já contendo `"m²"` exibidos como estão).
+       * **Localização:** cidade/estado ou local do projeto (com fallback para
+         chave legada `local` em projetos antigos).
+       * **Pessoas envolvidas:** autores/equipe com quebra de linha limpa
+         alinhada à direita (`white-space: normal; overflow-wrap: anywhere`,
+         com fallback para chave legada `autoria`).
+       * **Ano:** ano do projeto.
+       * **Softwares usados:** ferramentas utilizadas, com quebra de linha
+         alinhada à direita.
+     - Campos vazios ou ausentes exibem `"—"` (nunca `undefined` ou vazio).
+  2. EDIÇÃO AO VIVO E TELEMETRIA `.glb` NO PAINEL `?dev=1`:
+     - Nova seção **Ficha Técnica** no painel `?dev=1` com inputs de edição
+       para `fichaTecnica.area`, `fichaTecnica.ano`,
+       `fichaTecnica.localizacao`, `fichaTecnica.pessoas` e
+       `fichaTecnica.softwares`, atualizando o card público em tempo real ao
+       digitar.
+     - Métricas técnicas do `.glb` (`Arquivo`, `Tamanho`, `Proporção (L×P×A)`,
+       `Geometria`, `Materiais`) movidas para um bloco compacto somente-leitura
+       (`Métricas do modelo (.glb)`) dentro do painel `?dev=1`.
+  3. PERSISTÊNCIA EM `projeto.json` / `models.json` (`server.ps1` + `app.js`):
+     - `POST /api/save-config` em `server.ps1` atualizado para ler e gravar o
+       objeto `fichaTecnica` junto com `config` em
+       `Projetos/<pasta>/projeto.json` (UTF-8 sem BOM preservando `m²` e
+       acentos) e regenerar automaticamente o `models.json` consolidado.
+     - `saveActiveProjectConfig()` e `copyActiveProjectJson()` em `app.js`
+       enviam/copiam o snapshot atualizado de `fichaTecnica`.
+     - Troca de projeto na barra lateral recarrega imediatamente `fichaTecnica`
+       no card público e nos inputs do `?dev=1`, mantendo 100% de
+       retrocompatibilidade com projetos antigos.
+  4. VALIDAÇÃO OBRIGATÓRIA:
+     - Validados todos os 6 arquivos JS (`app.js`, `js/contours.js`,
+       `js/views.js`, `js/water.js`, `js/audio.js`, `js/clouds.js`) com parser
+       real V8 (`--check`) + TypeScript 6.0 (`getSyntacticDiagnostics`) + AST:
+       `0` erros de sintaxe e `0` declarações duplicadas.
+     - Servidor local `server.ps1` reiniciado na porta `8080` com suporte ativo
+       à persistência de `fichaTecnica`.
+     - Gerada a versão `Versões/V39.txt`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules nativos (`app.js`, `js/audio.js`, `js/clouds.js`,
+  `js/contours.js`, `js/views.js`, `js/water.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` gravando `fichaTecnica` + `config`
+  e arquivos estáticos incl. `js/` e `Audio/`).
+  * Link Público: `http://localhost:8080/` (ou `http://localhost:8080/?projeto=02-praca`)
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # Card Ficha Técnica arquitetônica + barra pública + painel Dev (?dev=1)
+├── styles.css                   # Estilo minimalista responsivo + .info-ficha-grid e .dev-meta-grid
+├── app.js                       # Orquestrador Three.js (0 erros V8/TS)
+├── js/
+│   ├── audio.js                 # Paisagem sonora espacial Web Audio API (919 linhas)
+│   ├── clouds.js                # Nuvens 3D volumétricas por Raymarching (697 linhas)
+│   ├── contours.js              # Curvas de nível topográficas em escala real com fwidth() (270 linhas)
+│   ├── views.js                 # Gestão de vistas personalizadas/padrão com easing cúbico (456 linhas)
+│   └── water.js                 # Água cristalina MAT_AGUA, fusão opaca de terra úmida, corte com god rays, ripples e splash (1.352 linhas)
+├── models.json                  # Índice consolidado gerado p/ hospedagem estática
+├── server.ps1                   # Servidor local (Projetos/, projeto.json c/ fichaTecnica + config, MIME js/áudio, UTF-8 sem BOM)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, Projetos/, js/, VXX, sintaxe real)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Audio/                       # (Opcional) Arquivos rio/vento/passaros/noite/trafego.{mp3,ogg}
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V39)
+└── Projetos/
+    ├── 01-casa-modular/         # Casa modular.glb + projeto.json
+    ├── 02-praca/                # Praça.glb + projeto.json (fichaTecnica + config)
+    ├── 03-plano-teste/          # Plano teste.glb + projeto.json
+    ├── 04-plano-teste-v03/      # Plano teste V03.glb + projeto.json
+    └── 05-plano-teste-v04/      # Plano teste V04.glb + projeto.json
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, SOMBRAS, SOL ↔ LUA 24H, CURVAS, ÁGUA, NUVENS, VIDA NA CENA E ÁUDIO
+--------------------------------------------------------------------------------
+- Normalização (`TARGET_MODEL_SIZE = 10`), `ACESFilmicToneMapping`, `EffectComposer`
+  + `GTAOPass` + `OutputPass`, sombras `2048x2048` `PCFSoftShadowMap`, `FogExp2`,
+  nuvens 3D volumétricas (`js/clouds.js`), água cristalina com fusão opaca de
+  terra úmida e corte de diorama (`js/water.js`), vistas personalizadas
+  (`js/views.js`) e curvas de nível topográficas em escala real (`js/contours.js`).
+- Ciclo contínuo 24h Sol ↔ Lua (NOAA/Spencer) com arraste 3D do Sol/Lua via
+  `Raycaster`, transição automática Dia/Noite e suporte ao marcador `NORTE_`.
+- Vegetação & solo: relva base (`22.000` tufos), moitas altas (`4.600`), flores
+  em canteiros orgânicos (`densidadeFlores`), borboletas (`10–18`), solo exposto
+  automático ao redor de troncos sobre `MAT_GRAMA`, margens úmidas contínuas
+  (`#6d5841`–`#564431`) com seixos (`620`) e touceiras de juncos (`440`) e taboas (`170`).
+- Vida urbana & trilhas: extrator orgânico unificado (`MAT_ASFALTO`,
+  `MAT_CALCADA`, `MAT_CAMINHO`), tráfego bidirecional contínuo com relevo/pitch,
+  pedestres articulados + duplas passeando com cão na coleira + gatos na calçada,
+  e animais de trilha (cães, raposas e cervos).
+- Áudio espacial (`js/audio.js`): inicia silenciado (atalho `S`, fade `0.6s`),
+  âncoras por camada, filtro `lowpass` `900–12.000 Hz`, pan estéreo `±0.65`,
+  splash posicional em 3D e atenuação de 35% em Maquete Branca.
+
+--------------------------------------------------------------------------------
+4. MATERIAIS SEMÂNTICOS, INTERFACE (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Materiais e prefixos: `MAT_AGUA`, `MAT_GRAMA`, `MAT_CAMINHO`, `MAT_TERRENO`,
+  `MAT_ASFALTO` (`ROTA_CARRO_` opcional), `MAT_CALCADA` (`ROTA_PEDESTRE_`
+  opcional), `MAT_COPA_PINHEIRO` / `PINHEIRO_`, `MAT_COPA` / `MAT_COPA_FOLHOSA`
+  / `COPA_`, `MAT_TRONCO`, `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`, `MAT_PEDRA` /
+  `PEDRA_`, `MAT_CORTE_SOLO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`,
+  `MAT_FUMACA` / `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+- Controles públicos: Ficha Técnica arquitetônica (Área, Localização, Pessoas
+  envolvidas, Ano, Softwares usados), Vistas dinâmicas (`1–9`, `R`), Modo Solar
+  (`Livre` | `Carta Solar`), Horário `00:00`–`24:00` + arraste 3D Sol/Lua,
+  Clima/Vento (`V`), Corte de solo (`G`), Tráfego (`T`), Curvas de nível (`C`),
+  Som ambiente (`S`), Maquete branca (`M`), clique na água.
+- Controles Dev (`?dev=1`): Elementos da cena, Escala urbana, Vegetação e
+  flores, Nuvens, Localização e Norte, **Vistas de câmera**, **Curvas de Nível**,
+  **Ficha Técnica** (edição ao vivo), Presets iniciais, **Métricas do modelo (.glb)**,
+  **Salvar no projeto**, **Copiar JSON** e **Link público**.
+- Regras permanentes em `GEMINI.md`: sincronização de `LISTA_MATERIAIS_SKETCHUP.txt`,
+  convenção `NORTE_`, estrutura `Projetos/<pasta>/`, modularização em `js/`,
+  histórico `Versões/VXX.txt` e validação obrigatória de sintaxe real (V8/TS + AST).
+================================================================================

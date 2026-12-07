@@ -1,0 +1,143 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V12)
+================================================================================
+Versão: V12
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V12 (em relação à V11):
+- Sistema de dois modos por URL (`/` Link Público vs. `/?dev=1` Link Dev) com
+  configuração e presets individuais por projeto em `models.json` e persistência
+  local via `server.ps1`:
+  * Detecção por URL (`app.js`):
+    - Lê `new URLSearchParams(window.location.search).get('dev') === '1'` e o
+      parâmetro opcional `?projeto=<arquivo>` para deep-linking de projetos.
+    - Sem `?dev=1` (Link Público): interface totalmente limpa de portfólio, sem
+      exibir nenhum controle de desenvolvedor.
+    - Com `?dev=1` (Link Dev): exibe o painel recolhível **"Ferramentas Dev"**
+      (`index.html` / `styles.css`, empilhado em `.viewport-left-stack` sem
+      colidir com a Carta Solar) com botões para salvar no projeto, copiar JSON
+      e copiar/abrir o Link Público limpo (`/?projeto=...`) do projeto ativo.
+  * Filtros e presets individuais por projeto (`config` opcional em `models.json`):
+    - Chaves booleanas em tempo real: `grama`, `copasProcedurais` (alterna entre
+      folhagem procedural instanciada e volumes guia originais do SketchUp),
+      `passaros`, `trafego`, `ecossistemaLeito`, `aguaInterativa` (controla
+      cliques/ondas e espuma extra via `uWaterInteractive`), `fumaca`.
+    - Presets iniciais por projeto: `modoSolar` (`"livre"` | `"carta"`),
+      `horaInicial` (ex.: `15.5`), `clima` (`"calmo"` | `"brisa"` | `"vento"`),
+      `corteSolo` (`"geologico"` | `"liso"`).
+    - Sincronização bidirecional entre os controles da barra inferior e o painel
+      Dev; projetos sem `config` no `models.json` utilizam os padrões atuais.
+  * Persistência local (`server.ps1`):
+    - Nova rota `POST /api/save-config` com leitura robusta de corpo HTTP UTF-8,
+      lock de escrita atômica e serialização indentada limpa em UTF-8 (sem BOM,
+      preservando acentuação), atualizando ou criando automaticamente a entrada
+      do projeto em `models.json`.
+    - Botões **"Salvar no projeto"** (com feedback visual) e **"Copiar JSON"**
+      (fallback pronto para hospedagem estática).
+- Criação automática de `Versões/V12.txt` conforme `GEMINI.md` (sem alteração de
+  convenções de materiais em `LISTA_MATERIAIS_SKETCHUP.txt`).
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rotas
+  `GET /api/models`, `POST /api/save-config` e arquivos estáticos).
+  Comando: powershell -ExecutionPolicy Bypass -File .\server.ps1 -Port 8080
+  * Link Público: `http://localhost:8080/`
+  * Link Dev:     `http://localhost:8080/?dev=1`
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI pública + painel recolhível Ferramentas Dev
+├── styles.css                   # Estilo minimalista responsivo + .dev-panel
+├── app.js                       # Three.js, modo ?dev=1, config por projeto,
+│                                # árvores (coníferas/folhosas + troncos), vias,
+│                                # tráfego, água interativa, grama e Carta Solar
+├── models.json                  # Catálogo curado + fichaTecnica + config
+├── server.ps1                   # Servidor HTTP local (/api/models, /api/save-config)
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V12)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica e config
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75),
+  `shadow.mapSize = 2048x2048`, `PCFSoftShadowMap`, `fitSunShadowCamera()`
+  ajustado ao `Box3`, `HemisphereLight` fria (`#d4e2f6` / `#898c92`, 0.58),
+  `RoomEnvironment` (`0.28`), `ShadowMaterial` no plano de chão (`y = -0.003`),
+  degradê dinâmico de estúdio (`createStudioBackdrop()`) e `THREE.FogExp2`.
+
+--------------------------------------------------------------------------------
+4. SISTEMA DE ILUMINAÇÃO SOLAR (2 MODOS) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Modo Atmosférico / Livre (`Livre`, padrão): horário `06:00`–`22:00`, luz
+  quente no amanhecer/entardecer, névoa e acendimento noturno automático
+  (luminárias e faróis dos veículos a partir das 18h).
+- Modo Carta Solar Real (`Carta Solar`): cálculo astronômico NOAA/Spencer de
+  **Azimute** e **Elevação Solar**, presets de cidade (`Umuarama - PR`,
+  `Curitiba - PR`, `São Paulo - SP`, `Brasília - DF`) + Lat/Lon manuais,
+  presets de Solstício/Equinócio + seletor de data, horário `05:00`–`19:00`,
+  ângulo do Norte (`0°`–`360°`, calibrado automaticamente por `NORTE_` no `.glb`),
+  leitura `Az · El` ao vivo e botão **Arco solar** (`createSolarArcHelper()`).
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_COPA_PINHEIRO` / `PINHEIRO_`: ramos/frondes pendentes de coníferas
+  (`#264d40`–`#477d64`, vento cadenciado, `whitePineFoliageMaterial` em Maquete Branca).
+- `MAT_COPA` / `MAT_COPA_FOLHOSA` / `COPA_`: aglomerados arredondados de folhas
+  largas (`#4b7334`–`#8eb555`, vãos sutis de luz, `whiteFoliageMaterial`).
+- `MAT_TRONCO` e `MAT_TRONCO_CLARO` / `TRONCO_CLARO_`: casca escura fibrosa e
+  casca clara bétula/eucalipto (`#d8d5ce`) em coordenadas de mundo sem esticamento.
+- `MAT_ASFALTO`, `MAT_CALCADA`, `ROTA_CARRO_`: pavimentação triplanar mundial e
+  tráfego leve estilizado com faróis/halo noturno, fade nas bordas e tecla `T`.
+- `MAT_AGUA`: água viva e interativa com micro-ondas em fluxo, espuma FBM em
+  margens/pedras/quedas, ondas concêntricas ao clicar e respingo parabólico.
+- `MAT_GRAMA` e `MAT_TERRENO`: shader unificado FBM sem linha dura, até 22.000
+  tufos curvos estilo Weatherglass, micro-flores, seixos e juncos na margem úmida.
+- `MAT_PEDRA` / `PEDRA_`, `MAT_CORTE_SOLO` (`Perfil geológico` / `Base lisa`),
+  `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` / `FUMACA_`,
+  `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, CURADORIA (?dev=1) E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles públicos: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário, Clima/Vento (`V`), Corte de solo (`G`), Tráfego (`T`), Maquete branca (`M`),
+  clique interativo na água, Ficha técnica recolhível e bando leve de 7 aves.
+- Controles de curadoria (`?dev=1`): painel recolhível **Ferramentas Dev** com
+  interruptores em tempo real, presets iniciais, **Salvar no projeto**
+  (`POST /api/save-config`), **Copiar JSON** e **Link público** (`/?projeto=...`).
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================

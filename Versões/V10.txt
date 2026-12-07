@@ -1,0 +1,159 @@
+================================================================================
+RESUMO TÉCNICO DO PROJETO — PORTFÓLIO DE ARQUITETURA 3D (V10)
+================================================================================
+Versão: V10
+Data: 05/12/2026
+Pasta raiz: c:\Users\gugab\Documents\Antigravity\Portfólio
+
+NOVIDADES NA V10 (em relação à V09):
+- Suporte completo à pavimentação urbana procedural (`MAT_ASFALTO` e
+  `MAT_CALCADA`) e tráfego arquitetônico leve (`ROTA_CARRO_` ou automático em
+  `MAT_ASFALTO`):
+  * `MAT_ASFALTO`: texturas procedurais 512x512 (`createAsphaltTextures`: albedo
+    granulado fosco, `bumpMap`, `roughnessMap`) aplicadas via shader triplanar em
+    coordenadas mundiais (`createAsphaltMaterial`) sem esticamento em malhas
+    longas, com variação tonal FBM, micro-fissuras sutis, marcas longitudinais
+    leves de desgaste de pneus alinhadas ao eixo principal da pista e
+    `receiveShadow = true`.
+  * `MAT_CALCADA`: texturas procedurais 512x512 (`createSidewalkTextures`:
+    concreto claro / piso intertravado em amarração corrida com rejuntes sutis,
+    `bumpMap` leve e `roughnessMap`) em coordenadas mundiais
+    (`createSidewalkMaterial`), delimitando visualmente o passeio em relação à
+    pista.
+  * Tráfego leve estilizado (`createTrafficSystem`):
+    - Com prefixo `ROTA_CARRO_`: oculta a malha/linha guia (`visible = false`),
+      extrai o caminho central em uma `THREE.CatmullRomCurve3` (compatível com
+      fitas retas, curvas, linhas ou circuitos fechados) ajustada à cota real da
+      pista e movimenta veículos ao longo da curva.
+    - Sem `ROTA_CARRO_`, mas com `MAT_ASFALTO`: detecta automaticamente via PCA
+      e fatiamento longitudinal o eixo, largura e elevação real de cada via e
+      gera de 2 a 4 carros leves circulando em sentidos opostos (mão e
+      contramão).
+    - Veículos arquitetônicos low-poly proporcionais à largura da via/maquete
+      (carroceria em tons neutros/foscos, vidros escuros, teto, 4 rodas, faróis
+      e lanternas) com fade-in/fade-out suave e transição discreta de escala nas
+      extremidades abertas da via/corte da maquete.
+  * Modo Noturno, Maquete Branca e Controle:
+    - Após 18h no modo Livre ou com sol baixo na Carta Solar, acende
+      automaticamente os faróis dianteiros branco-quentes emissivos com halo
+      suave projetado sobre o asfalto (`createHeadlightHaloTexture`) e lanternas
+      traseiras vermelhas.
+    - No modo **Maquete branca**, converte `MAT_ASFALTO` (`#d8d5cd`),
+      `MAT_CALCADA` (`#e8e5dd`) e os veículos (`#f2efe9` / `#cbc7be` / `#a3a099`)
+      mantendo a animação suave.
+    - Novo botão **"Tráfego"** na barra inferior (`index.html`, `btn-traffic`) e
+      atalho de teclado **`T`** para pausar/ocultar o tráfego em cenas estáticas,
+      com limpeza completa em `disposeObject3D()` e `clearDynamicSceneState()`.
+- Sincronização automática de `LISTA_MATERIAIS_SKETCHUP.txt` e criação de
+  `Versões/V10.txt` conforme `GEMINI.md`.
+
+--------------------------------------------------------------------------------
+1. VISÃO GERAL E STACK TECNOLÓGICA
+--------------------------------------------------------------------------------
+- Aplicação web estática (sem build step, sem Node/npm obrigatório) para
+  exibição interativa de maquetes arquitetônicas 3D em formato .glb/.gltf
+  exportadas do SketchUp.
+- Front-end: HTML5, CSS3 puro (galeria arquitetônica minimalista responsiva) e
+  JavaScript ES Modules (`app.js`).
+- Motor 3D: Three.js `0.170.0` via CDN (`importmap` em `index.html`):
+  * `OrbitControls`, `GLTFLoader`, `DRACOLoader` (decoder Draco 1.5.7)
+  * `RoomEnvironment` + `PMREMGenerator`
+  * Pós-processamento: `EffectComposer`, `RenderPass`, `GTAOPass`, `OutputPass`
+  * Espalhamento procedural: `MeshSurfaceSampler` + `THREE.InstancedMesh`
+- Servidor local: `server.ps1` (HTTP local em C#/PowerShell, porta 8080, rota
+  `/api/models` + arquivos estáticos).
+  Comando: powershell -ExecutionPolicy Bypass -File .\server.ps1 -Port 8080
+
+--------------------------------------------------------------------------------
+2. ESTRUTURA DE ARQUIVOS ATUAL
+--------------------------------------------------------------------------------
+Portfólio/
+├── index.html                   # UI, sidebar, ficha técnica, Carta Solar e dock
+│                                # (incluindo controle de Tráfego / atalho T)
+├── styles.css                   # Estilo minimalista responsivo + modo noturno
+├── app.js                       # Three.js, asfalto/calçada mundiais, tráfego
+│                                # ROTA_CARRO_/automático, água interativa,
+│                                # copas folhosas densas, grama Weatherglass,
+│                                # corte geológico e Carta Solar Real
+├── models.json                  # Catálogo curado + fichaTecnica + fallback
+├── server.ps1                   # Servidor HTTP local com /api/models
+├── GEMINI.md                    # Regras permanentes (materiais, NORTE_, VXX)
+├── LISTA_MATERIAIS_SKETCHUP.txt # Lista viva dos materiais/prefixos do SketchUp
+├── Exemplos/                    # Referências visuais (Screenshot_1..3.png)
+├── Versões/                     # Histórico automático de versões (V01..V10)
+└── Modelos editados/
+    ├── Casa modular.glb         # (~11,7 MB) — cadastrado em models.json
+    ├── Praça.glb                # (~66,8 MB) — cadastrado com fichaTecnica
+    └── Plano teste.glb          # (~300 KB) — detectado via /api/models (~100m)
+
+--------------------------------------------------------------------------------
+3. RENDERIZAÇÃO, CONTRASTE, SOMBRAS E PÓS-PROCESSAMENTO
+--------------------------------------------------------------------------------
+- Normalização de escala (`frameModel()`): dimensão máxima `TARGET_MODEL_SIZE =
+  10`, centralizado em X/Z e apoiado em `y = 0`.
+- Renderer: `ACESFilmicToneMapping`, `toneMappingExposure = 0.88` (dia) a
+  `0.94` (noite), `SRGBColorSpace`, `MAX_PIXEL_RATIO = 1.5`.
+- Pós-processamento: `EffectComposer` (`HalfFloatType`, MSAA 4x em WebGL2) ->
+  `RenderPass` -> `GTAOPass` (`blendIntensity: 0.62`, `radius: 0.42`,
+  `samples: 12`, `setSceneClipBox()`) -> `OutputPass`.
+- Iluminação e sombras: `DirectionalLight` quente de dia (`#ffefd4`, 2.75),
+  `shadow.mapSize = 2048x2048`, `PCFSoftShadowMap`, `fitSunShadowCamera()`
+  ajustado ao `Box3`, `HemisphereLight` fria (`#d4e2f6` / `#898c92`, 0.58),
+  `RoomEnvironment` (`0.28`), `ShadowMaterial` no plano de chão (`y = -0.003`),
+  degradê dinâmico de estúdio (`createStudioBackdrop()`) e `THREE.FogExp2`.
+
+--------------------------------------------------------------------------------
+4. SISTEMA DE ILUMINAÇÃO SOLAR (2 MODOS) E MARCADOR NORTE_
+--------------------------------------------------------------------------------
+- Modo Atmosférico / Livre (`Livre`, padrão): horário `06:00`–`22:00`, luz
+  quente no amanhecer/entardecer, névoa e acendimento noturno automático
+  (luminárias e faróis dos veículos a partir das 18h).
+- Modo Carta Solar Real (`Carta Solar`): cálculo astronômico NOAA/Spencer de
+  **Azimute** e **Elevação Solar**, presets de cidade (`Umuarama - PR`,
+  `Curitiba - PR`, `São Paulo - SP`, `Brasília - DF`) + Lat/Lon manuais,
+  presets de Solstício/Equinócio + seletor de data, horário `05:00`–`19:00`,
+  ângulo do Norte (`0°`–`360°`, calibrado automaticamente por `NORTE_` no `.glb`),
+  leitura `Az · El` ao vivo e botão **Arco solar** (`createSolarArcHelper()`).
+
+--------------------------------------------------------------------------------
+5. MATERIAIS SEMÂNTICOS, PREFIXOS E EFEITOS PROCEDURAIS
+--------------------------------------------------------------------------------
+- `MAT_ASFALTO`: asfalto urbano fosco/granulado triplanar em coordenadas
+  mundiais (`map`, `bumpMap`, `roughnessMap`), variação tonal FBM, desgaste
+  sutil de pneus alinhado à via, geração automática de tráfego (2–4 carros em
+  mão e contramão quando não há `ROTA_CARRO_`) e `#d8d5cd` em Maquete Branca.
+- `MAT_CALCADA`: concreto claro / piso intertravado triplanar em coordenadas
+  mundiais com rejuntes sutis e `bumpMap` leve (`#e8e5dd` em Maquete Branca).
+- `ROTA_CARRO_`: oculta a geometria guia e extrai `THREE.CatmullRomCurve3` para
+  tráfego estilizado low-poly com fade nas bordas, faróis/halo + lanternas à
+  noite e `#f2efe9` em Maquete Branca (pausável/ocultável por botão ou `T`).
+- `MAT_AGUA`: água viva e interativa com brilho difuso, micro-ondas em duas
+  direções no fluxo rio abaixo, gradiente raso para profundo, espuma FBM em
+  margens/pedras/quedas, bordas `aCutBorder` e impacto interativo ao clicar (até
+  8 ondas concêntricas, distorção de reflexo e respingo parabólico de 22
+  gotículas, compatível com Maquete Branca).
+- `MAT_COPA` / `COPA_`: oculta o cone/volume liso e gera copas densas e
+  iluminadas via `InstancedMesh` (até 28.000 aglomerados, normais radiais suaves
+  `aCanopyNormal`, vento e degradê `#e6e3db`–`#f2efe9` em Maquete Branca).
+- `MAT_GRAMA` e `MAT_TERRENO`: shader unificado `createSeamlessGroundMaterial()`
+  com campo contínuo `grassBlend` + FBM 4 oitavas + projeção triplanar, até
+  22.000 tufos curvos (~66.000 lâminas estilo Weatherglass), até 560 micro-flores,
+  320 seixos e 240 juncos na linha úmida.
+- `MAT_PEDRA` / `PEDRA_`, `MAT_CORTE_SOLO` (`Perfil geológico` / `Base lisa`),
+  `MAT_TRONCO`, `MAT_LUZ_QUENTE`, `MAT_LUZ_FRIA` / `LUZ_`, `MAT_FUMACA` /
+  `FUMACA_`, `MAT_ESCALA_HUMANA` / `ESCALA_HUMANA_`, `NORTE_`.
+
+--------------------------------------------------------------------------------
+6. INTERFACE, VIDA NA CENA E REGRAS PERMANENTES (GEMINI.md)
+--------------------------------------------------------------------------------
+- Controles: Vistas (`1`, `2`, `3`, `R`), Modo Solar (`Livre` | `Carta Solar`),
+  Horário, Clima/Vento (`Calmo` / `Brisa` / `Vento` — `V`), Corte de solo (`G`),
+  Tráfego (`T`), Maquete branca (`M`), clique interativo na água (`MAT_AGUA`),
+  Ficha técnica recolhível e bando leve de 7 aves.
+- Regras permanentes em `GEMINI.md`:
+  1. Sincronizar automaticamente `LISTA_MATERIAIS_SKETCHUP.txt` ao alterar
+     materiais semânticos, prefixos, `NORTE_` ou texturas procedurais.
+  2. Respeitar a convenção `NORTE_` no `.glb`.
+  3. Criar automaticamente uma nova versão sequencial em `Versões/VXX.txt` a
+     cada alteração de código ou configuração (nunca sobrescrevendo anteriores).
+================================================================================
