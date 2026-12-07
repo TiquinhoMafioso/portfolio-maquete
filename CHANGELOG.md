@@ -1,5 +1,10 @@
 # Changelog
 
+## V08 — 2026-12-07
+- Extraído o sistema solar completo (ciclo 24h Livre/Carta Solar, posição Sol/Lua, iluminação direcional/hemisférica, neblina/céu, `uNightFactor`, orientação `NORTE_` e persistência de `norteGraus`, clima e Play/Pause automático `TIME_PLAY_SPEED = 0.65`) de `app.js` para `js/solar.js` com submódulos coesos (`js/solarArc.js`, `js/solarMath.js`, todos ≤ 700 linhas).
+- Integrado `createSolarSystem` em `app.js` com pausa automática inteligente (slider manual, drag Sol↔Lua, vista com hora fixa e troca de projeto) e confirmado botão compacto `#btnPlayTime` (`index.html`/`styles.css`) com atalho `P`, reduzindo `app.js` de 9.070 para 7.839 linhas (294,1 KB) com `init();` intacto.
+- Confirmado serviço MIME `application/javascript; charset=utf-8` em `server.ps1` para `/js/solar.js`, `/js/solarArc.js` e `/js/solarMath.js`.
+
 ## V07 — 2026-12-07
 - Extraído o mapeamento semântico (`MAT_*` e prefixos), os shaders de terreno/pavimentos/vegetação/corte geológico (`MAT_CORTE_SOLO`) e os materiais dormentes de Maquete Branca (`ENABLE_WHITE_MODEL = false`) de `app.js` para `js/materials.js` e submódulos coesos (`js/clayMaterials.js`, `js/groundShaders.js`, `js/surfaceShaders.js`, `js/vegetationShaders.js`, todos ≤ 700 linhas).
 - Conectado `createMaterialSystem` em `app.js` com injeção explícita de dependências (`sharedAnimUniforms`, `contourSystem`, `waterSystem`, texturas e rastreamento/limpeza determinística em `disposeMaterialSafe`/`onModelDisposed`), reduzindo `app.js` de 11.126 para 9.070 linhas (339,4 KB) com `init();` intacto.

@@ -23,7 +23,9 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/groundShaders.js` | Ativo | Helpers GLSL triplanares, solo contínuo (`MAT_GRAMA`/`MAT_TERRENO`) e corte geológico (`MAT_CORTE_SOLO`) |
 | `js/surfaceShaders.js` | Ativo | Shaders world-space de rocha (`MAT_PEDRA`), asfalto (`MAT_ASFALTO`), calçada (`MAT_CALCADA`) e trilha (`MAT_CAMINHO`) |
 | `js/vegetationShaders.js` | Ativo | Shader de vento (`attachWindShader`), cascas (`MAT_TRONCO*`) e folhagens procedurais (`MAT_COPA*`) |
-| `js/solar.js` | Planejado | Carta Solar Real (NOAA/Spencer), arco 3D, ciclo 24h, clima/neblina, drag Sol↔Lua e `NORTE_` |
+| `js/solar.js` | Ativo | Sistema solar 24h, iluminação/neblina, `uNightFactor`, `NORTE_`, clima e Play/Pause (`TIME_PLAY_SPEED`) |
+| `js/solarArc.js` | Ativo | Heliodon 3D (arco solar, bússola, orbes Sol↔Lua) e controlador interativo de drag no canvas |
+| `js/solarMath.js` | Ativo | Efeméride solar pura (NOAA/Spencer), presets de cidade/clima e normalização de ângulo `NORTE_` |
 | `js/wildlife.js` | Planejado | Fauna aérea e partículas atmosféricas (pássaros, borboletas e fumaça) |
 | `js/loader.js` | Planejado | Descoberta (`/api/models`/`models.json`), carregamento `.glb`, enquadramento e `disposeObject3D` |
 | `js/devPanel.js` | Planejado | Painel de curadoria `?dev=1`, persistência de `projeto.json` e bindings de UI |

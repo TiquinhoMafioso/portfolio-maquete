@@ -62,6 +62,15 @@ import {
   extractGroundPalette,
   isTransparentGlassMesh,
 } from './js/materials.js';
+import {
+  CITY_PRESETS,
+  CLIMA_TO_WEATHER_INDEX,
+  WEATHER_PRESETS,
+  createSolarSystem,
+  extractNorthAngleFromNode,
+  formatHour,
+  readRawNorthAngleDeg,
+} from './js/solar.js';
 
 const MODELS_FOLDER = 'Projetos';
 const TARGET_MODEL_SIZE = 10;
@@ -110,37 +119,6 @@ const DEFAULT_PROJECT_CONFIG = {
   ...DEFAULT_LIGHTING_CONFIG,
   vistas: [],
 };
-
-const WEATHER_KEY_TO_CLIMA = { calm: 'calmo', breeze: 'brisa', windy: 'vento' };
-const CLIMA_TO_WEATHER_INDEX = { calmo: 0, brisa: 1, vento: 2 };
-
-function normalizeNorthAngleDeg(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? ((Math.round(value) % 360) + 360) % 360 : null;
-  }
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(value.trim());
-    return Number.isFinite(parsed) ? ((Math.round(parsed) % 360) + 360) % 360 : null;
-  }
-  return null;
-}
-
-function readRawNorthAngleDeg(src) {
-  if (!src || typeof src !== 'object') return null;
-  const candidates = [
-    src.norteGraus,
-    src.norte,
-    src.anguloNorte,
-    src.northAngleDeg,
-    src.northAngle,
-    src.north,
-  ];
-  for (const candidate of candidates) {
-    const normalized = normalizeNorthAngleDeg(candidate);
-    if (normalized !== null) return normalized;
-  }
-  return null;
-}
 
 function normalizeProjectConfig(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -268,19 +246,6 @@ function normalizeProjectConfig(raw) {
     vistas,
   };
 }
-
-const WEATHER_PRESETS = [
-  { key: 'calm', label: 'Calmo', wind: 0.14, fogScale: 0.78, waveSpeed: 0.45 },
-  { key: 'breeze', label: 'Brisa', wind: 0.58, fogScale: 1.0, waveSpeed: 1.0 },
-  { key: 'windy', label: 'Vento', wind: 1.35, fogScale: 1.35, waveSpeed: 1.85 },
-];
-
-const CITY_PRESETS = {
-  umuarama: { name: 'Umuarama - PR', lat: -23.76, lon: -53.32, tz: -3 },
-  curitiba: { name: 'Curitiba - PR', lat: -25.43, lon: -49.27, tz: -3 },
-  saopaulo: { name: 'São Paulo - SP', lat: -23.55, lon: -46.63, tz: -3 },
-  brasilia: { name: 'Brasília - DF', lat: -15.79, lon: -47.88, tz: -3 },
-};
 
 const dom = {
   viewport: document.querySelector('.viewport'),
@@ -443,35 +408,10 @@ let activeModelScale = 1.0;
 let activeProjectConfig = normalizeProjectConfig(null);
 let activeProjectFicha = normalizeFichaTecnica(null);
 let isSyncingProjectConfig = false;
-let weatherIndex = 1; // Default: "Brisa"
-let solarMode = 'free'; // 'free' (Atmosférico / Livre) | 'real' (Carta Solar Real)
-let currentHour = Number(dom.timeSlider?.value ?? 15.5);
-const TIME_PLAY_SPEED = 0.65; // horas simuladas por segundo (~37s por ciclo completo de 24h)
-let isTimePlaying = false;
-let currentSunElevationDeg = 37;
-let currentGoldenFactor = 0;
-let currentNightFactor = 0;
-let currentTrafficLightsFactor = 0;
-
-const solarState = {
-  cityKey: 'umuarama',
-  lat: CITY_PRESETS.umuarama.lat,
-  lon: CITY_PRESETS.umuarama.lon,
-  dateStr: dom.solarDate?.value || '2026-03-21',
-  northAngleDeg: 0,
-  modelNorthAngleDeg: null,
-  showSolarArc: true,
-  lastAzimuthDeg: 0,
-  lastElevationDeg: 37,
-};
 
 let modelRadius = 6;
 let modelCenter = new THREE.Vector3(0, 1.5, 0);
 const modelBox = new THREE.Box3();
-const _shadowLightMatrix = new THREE.Matrix4();
-const _shadowViewMatrix = new THREE.Matrix4();
-const _shadowUp = new THREE.Vector3(0, 1, 0);
-const _shadowCorner = new THREE.Vector3();
 
 // Active dynamic scene elements (reset & disposed on project change)
 const activeDynamicState = {
@@ -502,7 +442,7 @@ const activeDynamicState = {
 // Shared shader uniforms driven every frame
 const sharedAnimUniforms = {
   uTime: { value: 0 },
-  uWindStrength: { value: WEATHER_PRESETS[weatherIndex].wind },
+  uWindStrength: { value: WEATHER_PRESETS[1].wind },
   uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() },
   uSunWarmth: { value: 1.0 },
   uSunColor: { value: new THREE.Color(0xffefd4) },
@@ -1877,7 +1817,7 @@ const urbanLifeSystem = createUrbanLifeSystem({
   getProjectConfig: () => activeProjectConfig,
   isClayMode: () => isClayMode,
   isTrafficEnabled: () => isTrafficEnabled,
-  getTrafficLightsFactor: () => currentTrafficLightsFactor,
+  getTrafficLightsFactor: () => solarSystem.getTrafficLightsFactor(),
   onParkClearZonesChanged: (zones) => grassSystem.setParkClearZones(zones),
   registerSharedTexture,
   isSharedMaterial: (mat) => SHARED_MATERIALS.has(mat),
@@ -2077,555 +2017,7 @@ function createBirdFlock() {
 const birdFlock = createBirdFlock();
 
 // ============================================================================
-// Real Solar Position Calculator (NOAA / Spencer) & 3D Solar Trajectory Arc
-// ============================================================================
-
-function inferTimezoneOffset(lonDeg, cityKey) {
-  if (cityKey && CITY_PRESETS[cityKey]) return CITY_PRESETS[cityKey].tz;
-  if (lonDeg >= -60 && lonDeg <= -34) return -3; // Horário de Brasília (BRT)
-  return Math.round(lonDeg / 15);
-}
-
-function getDayOfYear(dateStr) {
-  const parts = String(dateStr || '2026-03-21').split('-').map(Number);
-  const year = parts[0] || 2026;
-  const month = parts[1] || 3;
-  const day = parts[2] || 21;
-  const start = Date.UTC(year, 0, 0);
-  const current = Date.UTC(year, month - 1, day);
-  return Math.max(1, Math.min(366, Math.round((current - start) / 86400000)));
-}
-
-function computeRealSolarPosition(latDeg, lonDeg, dateStr, localHour, cityKey) {
-  const tzOffset = inferTimezoneOffset(lonDeg, cityKey);
-  const dayOfYear = getDayOfYear(dateStr);
-
-  // Fractional year (radians)
-  const gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1 + (localHour - 12) / 24);
-
-  // Equation of time (minutes)
-  const eqtime =
-    229.18 *
-    (0.000075 +
-      0.001868 * Math.cos(gamma) -
-      0.032077 * Math.sin(gamma) -
-      0.014615 * Math.cos(2 * gamma) -
-      0.040849 * Math.sin(2 * gamma));
-
-  // Solar declination (radians)
-  const decl =
-    0.006918 -
-    0.399912 * Math.cos(gamma) +
-    0.070257 * Math.sin(gamma) -
-    0.006758 * Math.cos(2 * gamma) +
-    0.000907 * Math.sin(2 * gamma) -
-    0.002697 * Math.cos(3 * gamma) +
-    0.00148 * Math.sin(3 * gamma);
-
-  const timeOffset = eqtime + 4 * lonDeg - 60 * tzOffset;
-  const tst = localHour * 60 + timeOffset;
-  const haDeg = tst / 4 - 180;
-  const haRad = THREE.MathUtils.degToRad(haDeg);
-  const latRad = THREE.MathUtils.degToRad(latDeg);
-
-  const sinEl = THREE.MathUtils.clamp(
-    Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad),
-    -1,
-    1
-  );
-  const elevationRad = Math.asin(sinEl);
-  const elevationDeg = THREE.MathUtils.radToDeg(elevationRad);
-
-  // Unambiguous horizontal azimuth clockwise from True North (0°=N, 90°=L, 180°=S, 270°=O)
-  const eastComp = -Math.cos(decl) * Math.sin(haRad);
-  const northComp =
-    Math.cos(latRad) * Math.sin(decl) - Math.sin(latRad) * Math.cos(decl) * Math.cos(haRad);
-  const azimuthDeg = (THREE.MathUtils.radToDeg(Math.atan2(eastComp, northComp)) + 360) % 360;
-
-  return { azimuthDeg, elevationDeg, tzOffset };
-}
-
-function solarAnglesToDirection(azimuthDeg, elevationDeg, northAngleDeg, outVec = new THREE.Vector3()) {
-  // Convention: North = -Z when northAngleDeg = 0°, rotating clockwise from above
-  const worldAzRad = THREE.MathUtils.degToRad(azimuthDeg + northAngleDeg);
-  const elRad = THREE.MathUtils.degToRad(elevationDeg);
-  const cosEl = Math.cos(elRad);
-  return outVec.set(
-    cosEl * Math.sin(worldAzRad),
-    Math.sin(elRad),
-    -cosEl * Math.cos(worldAzRad)
-  );
-}
-
-function createCompassLabelSprite(text, isNorth = false) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 64, 64);
-
-  if (isNorth) {
-    ctx.fillStyle = '#c4512b';
-    ctx.beginPath();
-    ctx.arc(32, 32, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#faf9f6';
-  } else {
-    ctx.fillStyle = 'rgba(26, 25, 23, 0.78)';
-  }
-
-  ctx.font = '600 28px Inter, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 32, 33);
-
-  const tex = registerSharedTexture(new THREE.CanvasTexture(canvas));
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = registerSharedMaterial(
-    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false })
-  );
-  const sprite = new THREE.Sprite(mat);
-  sprite.scale.set(0.65, 0.65, 1);
-  sprite.renderOrder = 20;
-  return sprite;
-}
-
-function createCelestialHaloTexture(innerRgba, midRgba) {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const cx = size * 0.5;
-  const grad = ctx.createRadialGradient(cx, cx, size * 0.08, cx, cx, size * 0.48);
-  grad.addColorStop(0, innerRgba);
-  grad.addColorStop(0.42, midRgba);
-  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  const tex = registerSharedTexture(new THREE.CanvasTexture(canvas));
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function createSolarArcHelper() {
-  const root = new THREE.Group();
-  root.name = 'SolarChartHeliodon';
-  root.visible = true;
-
-  // Heliodon lines group (toggled by "Arco solar" button)
-  const linesGroup = new THREE.Group();
-  linesGroup.name = 'HeliodonLines';
-  root.add(linesGroup);
-
-  // Interactive Sun & Moon celestial orbs (ALWAYS visible & draggable even when arc lines are hidden)
-  const orbsGroup = new THREE.Group();
-  orbsGroup.name = 'CelestialOrbs';
-  root.add(orbsGroup);
-
-  // Ground compass ring
-  const ringSegments = 96;
-  const ringPts = [];
-  for (let i = 0; i <= ringSegments; i += 1) {
-    const a = (i / ringSegments) * Math.PI * 2;
-    ringPts.push(new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)));
-  }
-  const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
-  const ringMat = registerSharedMaterial(
-    new THREE.LineBasicMaterial({ color: 0x3b3d42, transparent: true, opacity: 0.42 })
-  );
-  const compassRing = new THREE.Line(ringGeo, ringMat);
-  linesGroup.add(compassRing);
-
-  // Cardinal ticks + bold North indicator
-  const ticksGroup = new THREE.Group();
-  const northTickGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, 0, -0.88),
-    new THREE.Vector3(0, 0, -1.16),
-    new THREE.Vector3(-0.055, 0, -1.04),
-    new THREE.Vector3(0, 0, -1.16),
-    new THREE.Vector3(0.055, 0, -1.04),
-  ]);
-  const northTickMat = registerSharedMaterial(
-    new THREE.LineBasicMaterial({ color: 0xc4512b, transparent: true, opacity: 0.92 })
-  );
-  ticksGroup.add(new THREE.Line(northTickGeo, northTickMat));
-
-  const cardinalAngles = [Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
-  for (const ang of cardinalAngles) {
-    const g = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(Math.sin(ang) * 0.93, 0, -Math.cos(ang) * 0.93),
-      new THREE.Vector3(Math.sin(ang) * 1.07, 0, -Math.cos(ang) * 1.07),
-    ]);
-    ticksGroup.add(new THREE.Line(g, ringMat));
-  }
-  linesGroup.add(ticksGroup);
-
-  const labels = {
-    N: createCompassLabelSprite('N', true),
-    L: createCompassLabelSprite('L', false),
-    S: createCompassLabelSprite('S', false),
-    O: createCompassLabelSprite('O', false),
-  };
-  linesGroup.add(labels.N, labels.L, labels.S, labels.O);
-
-  // Solstice & active day/night reference arcs
-  const makeArcLine = (colorHex, opacity) => {
-    const geo = new THREE.BufferGeometry();
-    const mat = registerSharedMaterial(
-      new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
-    );
-    const line = new THREE.Line(geo, mat);
-    linesGroup.add(line);
-    return line;
-  };
-
-  const summerArc = makeArcLine(0xd68c45, 0.28);
-  const winterArc = makeArcLine(0x5b7fa6, 0.28);
-  const activeArc = makeArcLine(0xd97b1e, 0.92);
-  const nightArc = makeArcLine(0x7c9ed4, 0.42);
-
-  // Incidence ray vector
-  const rayGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, 1, 0),
-  ]);
-  const rayMat = registerSharedMaterial(
-    new THREE.LineBasicMaterial({ color: 0xe2973b, transparent: true, opacity: 0.45 })
-  );
-  const sunRay = new THREE.Line(rayGeo, rayMat);
-  linesGroup.add(sunRay);
-
-  // Draggable Sun assembly (core sphere + warm halo + generous invisible hit-sphere)
-  const sunGroup = new THREE.Group();
-  const sunOrbGeo = new THREE.SphereGeometry(0.24, 24, 18);
-  const sunOrbMat = registerSharedMaterial(new THREE.MeshBasicMaterial({ color: 0xffc857 }));
-  const sunOrb = new THREE.Mesh(sunOrbGeo, sunOrbMat);
-  sunGroup.add(sunOrb);
-
-  const sunHaloTex = createCelestialHaloTexture('rgba(255, 224, 140, 0.85)', 'rgba(255, 190, 92, 0.34)');
-  const sunHaloMat = registerSharedMaterial(
-    new THREE.SpriteMaterial({ map: sunHaloTex, transparent: true, opacity: 0.9, depthWrite: false })
-  );
-  const sunHalo = new THREE.Sprite(sunHaloMat);
-  sunHalo.scale.setScalar(1.35);
-  sunGroup.add(sunHalo);
-
-  const hitSphereGeo = new THREE.SphereGeometry(0.68, 12, 10);
-  const hitSphereMat = registerSharedMaterial(
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-  );
-  const sunHitMesh = new THREE.Mesh(hitSphereGeo, hitSphereMat);
-  sunHitMesh.userData.celestialBody = 'sun';
-  sunGroup.add(sunHitMesh);
-  orbsGroup.add(sunGroup);
-
-  // Draggable Moon assembly (silvery sphere + cool lunar halo + generous invisible hit-sphere)
-  const moonGroup = new THREE.Group();
-  const moonOrbGeo = new THREE.SphereGeometry(0.20, 24, 18);
-  const moonOrbMat = registerSharedMaterial(new THREE.MeshBasicMaterial({ color: 0xdce8fa }));
-  const moonOrb = new THREE.Mesh(moonOrbGeo, moonOrbMat);
-  moonGroup.add(moonOrb);
-
-  const moonHaloTex = createCelestialHaloTexture('rgba(210, 228, 255, 0.82)', 'rgba(148, 182, 232, 0.32)');
-  const moonHaloMat = registerSharedMaterial(
-    new THREE.SpriteMaterial({ map: moonHaloTex, transparent: true, opacity: 0.85, depthWrite: false })
-  );
-  const moonHalo = new THREE.Sprite(moonHaloMat);
-  moonHalo.scale.setScalar(1.25);
-  moonGroup.add(moonHalo);
-
-  const moonHitMesh = new THREE.Mesh(hitSphereGeo, hitSphereMat);
-  moonHitMesh.userData.celestialBody = 'moon';
-  moonGroup.add(moonHitMesh);
-  orbsGroup.add(moonGroup);
-
-  scene.add(root);
-
-  let activeBody = 'sun';
-  let currentArcRadius = 6.2;
-  let currentGroundY = 0.03;
-  let cachedTrajKey = '';
-  let trajectorySamples = [];
-  let cachedArcsKey = '';
-
-  function buildDayCurvePoints(dateStr, arcRadius) {
-    const pts = [];
-    const dir = new THREE.Vector3();
-    for (let h = 0; h <= 24.0; h += 0.2) {
-      const pos = computeRealSolarPosition(
-        solarState.lat,
-        solarState.lon,
-        dateStr,
-        h % 24,
-        solarState.cityKey
-      );
-      if (pos.elevationDeg >= 0) {
-        solarAnglesToDirection(pos.azimuthDeg, pos.elevationDeg, solarState.northAngleDeg, dir);
-        pts.push(dir.clone().multiplyScalar(arcRadius));
-      }
-    }
-    return pts;
-  }
-
-  function buildNightCurvePoints(dateStr, arcRadius) {
-    const pts = [];
-    const dir = new THREE.Vector3();
-    for (let h = 0; h <= 24.0; h += 0.2) {
-      const pos = computeRealSolarPosition(
-        solarState.lat,
-        solarState.lon,
-        dateStr,
-        h % 24,
-        solarState.cityKey
-      );
-      if (pos.elevationDeg <= 0) {
-        const moonAz = (pos.azimuthDeg + 180) % 360;
-        const moonEl = -pos.elevationDeg;
-        solarAnglesToDirection(moonAz, moonEl, solarState.northAngleDeg, dir);
-        pts.push(dir.clone().multiplyScalar(arcRadius));
-      }
-    }
-    // Sort by azimuth progression along continuous arc (handles midnight wrap cleanly)
-    if (pts.length > 2) {
-      // Find largest jump (where sunset-to-sunrise wraps across 00:00) and rotate array so curve is unbroken
-      let maxGap = 0;
-      let splitIdx = 0;
-      for (let i = 1; i < pts.length; i += 1) {
-        const d = pts[i].distanceTo(pts[i - 1]);
-        if (d > maxGap) {
-          maxGap = d;
-          splitIdx = i;
-        }
-      }
-      if (maxGap > arcRadius * 0.65) {
-        return [...pts.slice(splitIdx), ...pts.slice(0, splitIdx)];
-      }
-    }
-    return pts;
-  }
-
-  function updateArcGeometry(lineObj, pts) {
-    lineObj.geometry.dispose();
-    if (pts.length < 2) {
-      lineObj.visible = false;
-      lineObj.geometry = new THREE.BufferGeometry();
-      return;
-    }
-    lineObj.visible = true;
-    lineObj.geometry = new THREE.BufferGeometry().setFromPoints(pts);
-  }
-
-  function ensureTrajectoryCache() {
-    const key = `${solarState.dateStr}|${solarState.lat.toFixed(3)}|${solarState.lon.toFixed(3)}|${Math.round(solarState.northAngleDeg)}|${currentArcRadius.toFixed(2)}|${modelCenter.x.toFixed(2)},${modelCenter.z.toFixed(2)}`;
-    if (key === cachedTrajKey && trajectorySamples.length > 0) return;
-    cachedTrajKey = key;
-
-    const sampleCount = 192; // 7.5-minute resolution across full 24h cycle
-    const list = [];
-    const dir = new THREE.Vector3();
-    const origin = new THREE.Vector3(modelCenter.x, currentGroundY, modelCenter.z);
-
-    for (let i = 0; i < sampleCount; i += 1) {
-      const hour = (i / sampleCount) * 24;
-      const pos = computeRealSolarPosition(
-        solarState.lat,
-        solarState.lon,
-        solarState.dateStr,
-        hour,
-        solarState.cityKey
-      );
-      const isDay = pos.elevationDeg > 0;
-      const sunWorld = solarAnglesToDirection(pos.azimuthDeg, pos.elevationDeg, solarState.northAngleDeg, dir)
-        .multiplyScalar(currentArcRadius)
-        .add(origin)
-        .clone();
-
-      const moonAz = (pos.azimuthDeg + 180) % 360;
-      const moonEl = -pos.elevationDeg;
-      const moonWorld = solarAnglesToDirection(moonAz, moonEl, solarState.northAngleDeg, dir)
-        .multiplyScalar(currentArcRadius)
-        .add(origin)
-        .clone();
-
-      list.push({
-        hour,
-        isDay,
-        sunEl: pos.elevationDeg,
-        activeWorld: isDay ? sunWorld : moonWorld,
-        sunWorld,
-        moonWorld,
-      });
-    }
-    trajectorySamples = list;
-  }
-
-  function update(azimuthDeg, elevationDeg) {
-    currentArcRadius = Math.max(modelRadius * 1.38, 6.2);
-    currentGroundY = 0.03;
-    root.position.set(modelCenter.x, currentGroundY, modelCenter.z);
-    ensureTrajectoryCache();
-
-    const showLines = solarMode === 'real' && solarState.showSolarArc;
-    linesGroup.visible = showLines;
-
-    if (showLines) {
-      compassRing.scale.setScalar(currentArcRadius);
-      ticksGroup.scale.setScalar(currentArcRadius);
-      ticksGroup.rotation.y = -THREE.MathUtils.degToRad(solarState.northAngleDeg);
-
-      const labelDist = currentArcRadius * 1.18;
-      const northRad = THREE.MathUtils.degToRad(solarState.northAngleDeg);
-      const placeLabel = (sprite, offsetRad) => {
-        const a = northRad + offsetRad;
-        sprite.position.set(Math.sin(a) * labelDist, 0.18, -Math.cos(a) * labelDist);
-        const s = Math.max(0.55, currentArcRadius * 0.095);
-        sprite.scale.set(s, s, 1);
-      };
-      placeLabel(labels.N, 0);
-      placeLabel(labels.L, Math.PI / 2);
-      placeLabel(labels.S, Math.PI);
-      placeLabel(labels.O, (3 * Math.PI) / 2);
-
-      const arcsKey = `${solarState.dateStr}|${solarState.lat.toFixed(3)}|${solarState.lon.toFixed(3)}|${Math.round(solarState.northAngleDeg)}|${currentArcRadius.toFixed(2)}`;
-      if (arcsKey !== cachedArcsKey) {
-        cachedArcsKey = arcsKey;
-        const year = String(solarState.dateStr || '2026-03-21').slice(0, 4) || '2026';
-        updateArcGeometry(summerArc, buildDayCurvePoints(`${year}-12-21`, currentArcRadius));
-        updateArcGeometry(winterArc, buildDayCurvePoints(`${year}-06-21`, currentArcRadius));
-        updateArcGeometry(activeArc, buildDayCurvePoints(solarState.dateStr, currentArcRadius));
-        updateArcGeometry(nightArc, buildNightCurvePoints(solarState.dateStr, currentArcRadius));
-      }
-    }
-
-    const orbScale = Math.max(0.85, currentArcRadius * 0.135);
-    const isDay = elevationDeg > 0;
-    activeBody = isDay ? 'sun' : 'moon';
-
-    let activeVec;
-    if (isDay) {
-      activeVec = solarAnglesToDirection(azimuthDeg, Math.max(elevationDeg, 0.5), solarState.northAngleDeg).multiplyScalar(
-        currentArcRadius
-      );
-      sunGroup.visible = true;
-      sunGroup.position.copy(activeVec);
-      sunGroup.scale.setScalar(orbScale);
-      moonGroup.visible = false;
-      rayMat.color.setHex(0xe2973b);
-    } else {
-      const moonAz = (azimuthDeg + 180) % 360;
-      const moonEl = Math.max(-elevationDeg, 0.8);
-      activeVec = solarAnglesToDirection(moonAz, moonEl, solarState.northAngleDeg).multiplyScalar(
-        currentArcRadius
-      );
-      moonGroup.visible = true;
-      moonGroup.position.copy(activeVec);
-      moonGroup.scale.setScalar(orbScale);
-      sunGroup.visible = false;
-      rayMat.color.setHex(0x88aae0);
-    }
-
-    if (showLines) {
-      sunRay.visible = true;
-      const rayAttr = sunRay.geometry.attributes.position;
-      rayAttr.setXYZ(0, 0, Math.max(0.05, modelCenter.y - currentGroundY), 0);
-      rayAttr.setXYZ(1, activeVec.x, activeVec.y, activeVec.z);
-      rayAttr.needsUpdate = true;
-    } else {
-      sunRay.visible = false;
-    }
-  }
-
-  function getHitTargets() {
-    return activeBody === 'sun' ? [sunHitMesh] : [moonHitMesh];
-  }
-
-  function setHoverState(hovered, dragging) {
-    const scaleBoost = dragging ? 1.38 : hovered ? 1.22 : 1.0;
-    sunHalo.scale.setScalar(1.35 * scaleBoost);
-    moonHalo.scale.setScalar(1.25 * scaleBoost);
-    sunHaloMat.opacity = dragging ? 1.0 : hovered ? 0.96 : 0.88;
-    moonHaloMat.opacity = dragging ? 1.0 : hovered ? 0.94 : 0.84;
-  }
-
-  // Project a 3D camera ray smoothly onto the unbroken 24h 3D circle of the grabbed body (Sun or Moon)
-  function projectRayToHour(ray, prevHour, draggedBody) {
-    ensureTrajectoryCache();
-    const n = trajectorySamples.length;
-    if (n === 0) return prevHour;
-
-    const normPrev = ((prevHour % 24) + 24) % 24;
-    const pickPt = (s) => (draggedBody === 'moon' ? s.moonWorld : s.sunWorld);
-
-    let bestIdx = 0;
-    let bestScore = Infinity;
-
-    for (let i = 0; i < n; i += 1) {
-      const s = trajectorySamples[i];
-      let diffH = Math.abs(s.hour - normPrev);
-      if (diffH > 12) diffH = 24 - diffH;
-      // Keep drag continuous along the 24h loop without teleporting across opposite halves
-      if (diffH > 5.0) continue;
-
-      const dSq = ray.distanceSqToPoint(pickPt(s));
-      // Mild temporal continuity bias prevents jitter when front/back arc segments cross in screen space
-      const score = dSq + diffH * diffH * 0.045;
-      if (score < bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-
-    // Sub-sample linear interpolation between adjacent samples for silky 60fps time scrubbing
-    const prevIdx = (bestIdx - 1 + n) % n;
-    const nextIdx = (bestIdx + 1) % n;
-    const sCurr = trajectorySamples[bestIdx];
-    const sPrev = trajectorySamples[prevIdx];
-    const sNext = trajectorySamples[nextIdx];
-
-    const pCurr = pickPt(sCurr);
-    const dPrev = ray.distanceSqToPoint(pickPt(sPrev));
-    const dNext = ray.distanceSqToPoint(pickPt(sNext));
-    const stepH = 24 / n;
-
-    let refinedHour = sCurr.hour;
-    if (dPrev < dNext) {
-      const seg = pickPt(sPrev).clone().sub(pCurr);
-      const segLenSq = seg.lengthSq();
-      if (segLenSq > 1e-6) {
-        const closestOnRay = new THREE.Vector3();
-        ray.closestPointToPoint(pCurr, closestOnRay);
-        const t = THREE.MathUtils.clamp(closestOnRay.sub(pCurr).dot(seg) / segLenSq, 0, 1);
-        refinedHour = (sCurr.hour - t * stepH + 24) % 24;
-      }
-    } else {
-      const seg = pickPt(sNext).clone().sub(pCurr);
-      const segLenSq = seg.lengthSq();
-      if (segLenSq > 1e-6) {
-        const closestOnRay = new THREE.Vector3();
-        ray.closestPointToPoint(pCurr, closestOnRay);
-        const t = THREE.MathUtils.clamp(closestOnRay.sub(pCurr).dot(seg) / segLenSq, 0, 1);
-        refinedHour = (sCurr.hour + t * stepH) % 24;
-      }
-    }
-
-    return refinedHour;
-  }
-
-  return {
-    root,
-    update,
-    getHitTargets,
-    setHoverState,
-    projectRayToHour,
-    getActiveBody: () => activeBody,
-  };
-}
-
-const solarArcHelper = createSolarArcHelper();
-
-// ============================================================================
-// OrbitControls & Loaders
+// OrbitControls, Solar System (js/solar.js) & Loaders
 // ============================================================================
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -2648,10 +2040,34 @@ const cameraViewManager = createCameraViewManager({
     syncDevViewsActiveHighlight(viewId);
   },
   onApplySolarHour: (hour) => {
-    setTimePlaying(false);
-    updateTimeOfDay(hour);
+    solarSystem.setTimePlaying(false);
+    solarSystem.updateTimeOfDay(hour);
   },
 });
+
+const solarSystem = createSolarSystem({
+  scene,
+  camera,
+  renderer,
+  controls,
+  sunLight,
+  fillLight,
+  hemiLight,
+  groundMaterial,
+  studioBackdrop,
+  sharedAnimUniforms,
+  dom,
+  getModelBounds: () => ({ box: modelBox, center: modelCenter, radius: modelRadius }),
+  getActiveProjectConfig: () => activeProjectConfig,
+  isSyncingProjectConfig: () => isSyncingProjectConfig,
+  registerSharedTexture,
+  registerSharedMaterial,
+  onUpdateNightLights: (nightFactor) => updateNightLights(nightFactor),
+  onUpdateFireflies: (elevationDeg) => grassSystem.updateFireflies(elevationDeg),
+  onCancelCameraAnimation: () => cameraViewManager.cancelAnimation(),
+  onCancelWaterPointer: () => waterSystem.cancelPointer(),
+});
+solarSystem.bindControls();
 
 controls.addEventListener('start', () => {
   cameraViewManager.cancelAnimation();
@@ -2678,14 +2094,6 @@ function formatDisplayName(filename) {
 
 function formatIndex(index) {
   return String(index + 1).padStart(2, '0');
-}
-
-function formatHour(hourFloat) {
-  const h = Math.floor(hourFloat);
-  const m = Math.round((hourFloat - h) * 60);
-  const finalH = m === 60 ? h + 1 : h;
-  const finalM = m === 60 ? 0 : m;
-  return `${String(finalH).padStart(2, '0')}:${String(finalM).padStart(2, '0')}`;
 }
 
 function formatBytes(bytes) {
@@ -4467,7 +3875,7 @@ function createButterflySystem(flowerPatches, parentGroup) {
   }
 
   // Initial pose placement
-  update(0, 0, solarState.lastElevationDeg, isClayMode, activeProjectConfig.borboletas);
+  update(0, 0, solarSystem.getLastElevationDeg(), isClayMode, activeProjectConfig.borboletas);
 
   return {
     group,
@@ -5953,26 +5361,6 @@ function clearDynamicSceneState() {
   audioEngine.onModelDisposed();
 }
 
-function extractNorthAngleFromNode(node) {
-  const rawName = String(node.name || '').trim();
-  const suffix = rawName.slice(6).trim(); // strip "NORTE_"
-  const numericMatch = suffix.match(/^(-?\d+(?:\.\d+)?)/);
-  if (numericMatch) {
-    const parsed = Number(numericMatch[1]);
-    if (!Number.isNaN(parsed)) {
-      return ((parsed % 360) + 360) % 360;
-    }
-  }
-
-  // Otherwise read the node's world heading (SketchUp +Y green axis exports to glTF -Z)
-  node.updateMatrixWorld(true);
-  const heading = new THREE.Vector3(0, 0, -1).transformDirection(node.matrixWorld);
-  heading.y = 0;
-  if (heading.lengthSq() < 1e-6) return 0;
-  heading.normalize();
-  return (THREE.MathUtils.radToDeg(Math.atan2(heading.x, -heading.z)) + 360) % 360;
-}
-
 function processSemanticModel(modelRoot, gltfScene, projectName) {
   clearDynamicSceneState();
   modelRoot.updateMatrixWorld(true);
@@ -6048,15 +5436,7 @@ function processSemanticModel(modelRoot, gltfScene, projectName) {
     }
   });
 
-  if (detectedNorthDeg !== null) {
-    const normalizedModelNorth = normalizeNorthAngleDeg(detectedNorthDeg) ?? 0;
-    solarState.modelNorthAngleDeg = normalizedModelNorth;
-    solarState.northAngleDeg = normalizedModelNorth;
-  } else {
-    solarState.modelNorthAngleDeg = null;
-    solarState.northAngleDeg = 0;
-  }
-  syncNorthControlsUI();
+  solarSystem.setModelNorthAngle(detectedNorthDeg);
 
   // Pass 1: Detect all semantic tags & classify meshes for site hydrology / grass transition / rock deformation / tree bases
   const taggedMeshes = [];
@@ -6320,7 +5700,7 @@ function processSemanticModel(modelRoot, gltfScene, projectName) {
   });
 
   // Sync night lighting intensity with current hour immediately
-  updateNightLights(currentNightFactor);
+  updateNightLights(solarSystem.getNightFactor());
 
   // Console report of recognized semantic markers
   console.group(`[Portfólio 3D] Marcadores semânticos — ${projectName}`);
@@ -6402,383 +5782,16 @@ function processSemanticModel(modelRoot, gltfScene, projectName) {
   console.groupEnd();
 
   // Refresh sun & solar arc now that NORTE_ and lights are ready
-  updateTimeOfDay(currentHour);
+  solarSystem.updateTimeOfDay(solarSystem.getCurrentHour());
 }
 
 // ============================================================================
-// Shadow Camera Fit, Time of Day (06h–22h), FogExp2 & Climate
+// Night Lighting Bridge (Solar Cycle & Weather Modularized in js/solar.js)
 // ============================================================================
-
-function fitSunShadowCamera() {
-  if (modelBox.isEmpty()) return;
-
-  _shadowLightMatrix.lookAt(sunLight.position, sunLight.target.position, _shadowUp);
-  _shadowLightMatrix.setPosition(sunLight.position);
-  _shadowViewMatrix.copy(_shadowLightMatrix).invert();
-
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-
-  const { min, max } = modelBox;
-  for (let ix = 0; ix < 2; ix += 1) {
-    for (let iy = 0; iy < 2; iy += 1) {
-      for (let iz = 0; iz < 2; iz += 1) {
-        _shadowCorner.set(
-          ix === 0 ? min.x : max.x,
-          iy === 0 ? min.y : max.y,
-          iz === 0 ? min.z : max.z
-        );
-        _shadowCorner.applyMatrix4(_shadowViewMatrix);
-        if (_shadowCorner.x < minX) minX = _shadowCorner.x;
-        if (_shadowCorner.x > maxX) maxX = _shadowCorner.x;
-        if (_shadowCorner.y < minY) minY = _shadowCorner.y;
-        if (_shadowCorner.y > maxY) maxY = _shadowCorner.y;
-        if (_shadowCorner.z < minZ) minZ = _shadowCorner.z;
-        if (_shadowCorner.z > maxZ) maxZ = _shadowCorner.z;
-      }
-    }
-  }
-
-  const padXY = Math.max(modelRadius * 0.09, 0.45);
-  const modelHeight = Math.max(max.y - min.y, 0.5);
-  const clampedElev = Math.max(currentSunElevationDeg, 14);
-  const elevationRad = THREE.MathUtils.degToRad(clampedElev);
-  const groundShadowReach = modelHeight / Math.max(Math.sin(elevationRad), 0.25);
-
-  const shadowCam = sunLight.shadow.camera;
-  shadowCam.left = minX - padXY;
-  shadowCam.right = maxX + padXY;
-  shadowCam.bottom = minY - padXY;
-  shadowCam.top = maxY + padXY;
-  shadowCam.near = Math.max(0.5, -maxZ - padXY * 2);
-  shadowCam.far = Math.max(shadowCam.near + 2, -minZ + groundShadowReach + padXY * 2);
-  shadowCam.updateProjectionMatrix();
-}
 
 function updateNightLights(nightFactor) {
   lightingSystem.update(nightFactor, activeProjectConfig.intensidadeLuzes, isClayMode);
-  urbanLifeSystem.setNightGlow(currentTrafficLightsFactor);
-}
-
-const _cDaySun = new THREE.Color(0xffefd4);
-const _cGoldenSun = new THREE.Color(0xff9f52);
-const _cMoon = new THREE.Color(0x9ab8e8);
-
-const _cDaySky = new THREE.Color(0xd4e2f6);
-const _cGoldenSky = new THREE.Color(0xe6b89c);
-const _cNightSky = new THREE.Color(0x3a527a);
-
-const _cDayGround = new THREE.Color(0x898c92);
-const _cNightGround = new THREE.Color(0x262c38);
-
-const _cFogDay = new THREE.Color(0xb8bdc5);
-const _cFogGolden = new THREE.Color(0xc7a790);
-const _cFogNight = new THREE.Color(0x1f2838);
-
-const _cBgTopDay = new THREE.Color('#c4c8ce');
-const _cBgMidDay = new THREE.Color('#b5bac2');
-const _cBgBotDay = new THREE.Color('#8c929c');
-
-const _cBgTopGolden = new THREE.Color('#c9ab98');
-const _cBgMidGolden = new THREE.Color('#b89a8c');
-const _cBgBotGolden = new THREE.Color('#7f7479');
-
-const _cBgTopNight = new THREE.Color('#1a2233');
-const _cBgMidNight = new THREE.Color('#243046');
-const _cBgBotNight = new THREE.Color('#131926');
-
-const _tmpColorA = new THREE.Color();
-const _tmpColorB = new THREE.Color();
-const _tmpColorC = new THREE.Color();
-
-function syncNorthControlsUI() {
-  const rounded = normalizeNorthAngleDeg(solarState.northAngleDeg) ?? 0;
-  if (dom.solarNorthSlider) dom.solarNorthSlider.value = String(rounded);
-  if (dom.solarNorthValue) dom.solarNorthValue.textContent = `${rounded}°`;
-  if (dom.solarNorthBadge) {
-    const fromModel = solarState.modelNorthAngleDeg !== null;
-    dom.solarNorthBadge.classList.toggle('hidden', !fromModel);
-    if (fromModel) {
-      dom.solarNorthBadge.textContent = `NORTE_ ${solarState.modelNorthAngleDeg}°`;
-    }
-  }
-}
-
-function syncLocationReadonlyUI() {
-  if (!dom.solarLocationReadonly) return;
-  const preset = CITY_PRESETS[solarState.cityKey];
-  if (preset) {
-    dom.solarLocationReadonly.textContent = preset.name;
-  } else {
-    dom.solarLocationReadonly.textContent = `Lat ${solarState.lat.toFixed(2)}° · Lon ${solarState.lon.toFixed(2)}°`;
-  }
-}
-
-function updateTimeOfDay(hour) {
-  currentHour = THREE.MathUtils.clamp(Number.isFinite(hour) ? hour : 15.5, 0, 24);
-  const evalHour = currentHour >= 24 ? 0 : currentHour;
-  const weather = WEATHER_PRESETS[weatherIndex];
-  const sunDist = Math.max(modelRadius * 3.0, 16);
-
-  const realPos = computeRealSolarPosition(
-    solarState.lat,
-    solarState.lon,
-    solarState.dateStr,
-    evalHour,
-    solarState.cityKey
-  );
-  solarState.lastAzimuthDeg = realPos.azimuthDeg;
-  solarState.lastElevationDeg = realPos.elevationDeg;
-
-  const el = realPos.elevationDeg;
-  const isAboveHorizon = el > 0;
-  let goldenFactor = 0;
-  const sunDir = new THREE.Vector3();
-
-  if (isAboveHorizon) {
-    goldenFactor = 1 - THREE.MathUtils.smoothstep(el, 1.5, 21.0);
-    currentNightFactor = 1 - THREE.MathUtils.smoothstep(el, 0.0, 4.5);
-    currentTrafficLightsFactor = Math.max(
-      currentNightFactor,
-      1 - THREE.MathUtils.smoothstep(el, 2.0, 11.5)
-    );
-    const clampedEl = Math.max(el, 2.2);
-    currentSunElevationDeg = clampedEl;
-    solarAnglesToDirection(realPos.azimuthDeg, clampedEl, solarState.northAngleDeg, sunDir);
-  } else {
-    // Continuous antipodal Moon trajectory when the Sun drops below the horizon (el <= 0°)
-    const moonAz = (realPos.azimuthDeg + 180) % 360;
-    const moonElRaw = -el;
-    const moonEl = Math.max(moonElRaw, 6.0);
-    goldenFactor = (1 - THREE.MathUtils.smoothstep(moonElRaw, 0.0, 7.5)) * 0.65;
-    currentNightFactor = THREE.MathUtils.lerp(0.88, 1.0, THREE.MathUtils.smoothstep(moonElRaw, 0.0, 5.0));
-    currentTrafficLightsFactor = 1.0;
-    currentSunElevationDeg = Math.max(moonEl, 14);
-    solarAnglesToDirection(moonAz, moonEl, solarState.northAngleDeg, sunDir);
-  }
-
-  sunLight.position.copy(modelCenter).addScaledVector(sunDir, sunDist);
-
-  // Opposite soft sky fill vector
-  const oppDir = sunDir.clone().negate();
-  oppDir.y = Math.sin(THREE.MathUtils.degToRad(26));
-  oppDir.normalize();
-  fillLight.position.copy(modelCenter).addScaledVector(oppDir, sunDist);
-
-  if (dom.solarReadout) {
-    dom.solarReadout.textContent = `Az ${realPos.azimuthDeg.toFixed(1)}° · El ${el.toFixed(1)}°`;
-  }
-  if (dom.solarPhaseBadge) {
-    dom.solarPhaseBadge.textContent = isAboveHorizon ? 'Dia' : 'Noite';
-    dom.solarPhaseBadge.classList.toggle('is-night', !isAboveHorizon);
-  }
-  if (dom.solarStatusNote) {
-    const tzSign = realPos.tzOffset >= 0 ? `+${realPos.tzOffset}` : String(realPos.tzOffset);
-    dom.solarStatusNote.textContent = `UTC${tzSign}`;
-  }
-  syncLocationReadonlyUI();
-
-  solarArcHelper.update(realPos.azimuthDeg, el);
-
-  currentGoldenFactor = goldenFactor;
-  sunLight.target.position.copy(modelCenter);
-  sunLight.target.updateMatrixWorld();
-  sharedAnimUniforms.uSunDir.value.subVectors(sunLight.position, modelCenter).normalize();
-  sharedAnimUniforms.uSunWarmth.value = THREE.MathUtils.clamp(1 - currentNightFactor, 0, 1);
-  fitSunShadowCamera();
-
-  // Light colors & intensities (crisp sunlight by day, gentle cool silvery moonlight by night)
-  _tmpColorA.copy(_cDaySun).lerp(_cGoldenSun, goldenFactor * 0.85).lerp(_cMoon, currentNightFactor);
-  sunLight.color.copy(_tmpColorA);
-  sharedAnimUniforms.uSunColor.value.copy(_tmpColorA);
-  sharedAnimUniforms.uGoldenFactor.value = goldenFactor;
-  sharedAnimUniforms.uNightFactor.value = currentNightFactor;
-  const dayIntensity = THREE.MathUtils.lerp(2.75, 2.15, goldenFactor * 0.7);
-  const moonBoost = isAboveHorizon ? 0.72 : THREE.MathUtils.lerp(0.62, 0.84, THREE.MathUtils.clamp(-el / 45, 0, 1));
-  sunLight.intensity = THREE.MathUtils.lerp(dayIntensity, moonBoost, currentNightFactor);
-
-  hemiLight.color.copy(_cDaySky).lerp(_cGoldenSky, goldenFactor * 0.55).lerp(_cNightSky, currentNightFactor);
-  sharedAnimUniforms.uSkyReflectColor.value.copy(hemiLight.color);
-  hemiLight.groundColor.copy(_cDayGround).lerp(_cNightGround, currentNightFactor);
-  hemiLight.intensity = THREE.MathUtils.lerp(0.58, 0.34, currentNightFactor);
-
-  fillLight.intensity = THREE.MathUtils.lerp(0.26, 0.16, currentNightFactor);
-  if ('environmentIntensity' in scene) {
-    scene.environmentIntensity = THREE.MathUtils.lerp(0.28, 0.12, currentNightFactor);
-  }
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(0.88, 0.94, currentNightFactor);
-
-  // Ground shadow opacity slightly softer under moonlight
-  groundMaterial.opacity = THREE.MathUtils.lerp(0.42, 0.28, currentNightFactor);
-
-  // FogExp2 synchronized with hour & climate
-  _tmpColorB.copy(_cFogDay).lerp(_cFogGolden, goldenFactor * 0.75).lerp(_cFogNight, currentNightFactor);
-  scene.fog.color.copy(_tmpColorB);
-  const baseFogDensity = THREE.MathUtils.lerp(0.011, 0.017, Math.max(goldenFactor * 0.45, currentNightFactor));
-  scene.fog.density = baseFogDensity * weather.fogScale;
-
-  // Dynamic studio/sky backdrop gradient
-  _tmpColorA.copy(_cBgTopDay).lerp(_cBgTopGolden, goldenFactor * 0.65).lerp(_cBgTopNight, currentNightFactor);
-  _tmpColorB.copy(_cBgMidDay).lerp(_cBgMidGolden, goldenFactor * 0.65).lerp(_cBgMidNight, currentNightFactor);
-  _tmpColorC.copy(_cBgBotDay).lerp(_cBgBotGolden, goldenFactor * 0.65).lerp(_cBgBotNight, currentNightFactor);
-
-  const glowAlpha = THREE.MathUtils.lerp(0.52, 0.14, currentNightFactor);
-  const glowColor = currentNightFactor > 0.5
-    ? `rgba(74, 102, 148, ${glowAlpha.toFixed(2)})`
-    : goldenFactor > 0.35
-      ? `rgba(246, 206, 168, ${(0.45).toFixed(2)})`
-      : `rgba(222, 225, 230, ${glowAlpha.toFixed(2)})`;
-  const vigColor = currentNightFactor > 0.5
-    ? 'rgba(10, 14, 24, 0.46)'
-    : 'rgba(110, 116, 126, 0.26)';
-
-  studioBackdrop.update(
-    `#${_tmpColorA.getHexString()}`,
-    `#${_tmpColorB.getHexString()}`,
-    `#${_tmpColorC.getHexString()}`,
-    glowColor,
-    vigColor
-  );
-
-  // Keep viewport title readable at night
-  if (dom.viewport) {
-    dom.viewport.classList.toggle('night-mode', currentNightFactor > 0.52);
-  }
-
-  // Night fixtures & lights (MAT_LUZ_QUENTE, MAT_LUZ_FRIA & car headlights)
-  updateNightLights(currentNightFactor);
-
-  // Nocturnal fireflies over MAT_GRAMA (fade-in 4°..-4° solar elevation, off during daytime)
-  grassSystem.updateFireflies(solarState.lastElevationDeg);
-
-  // Bidirectional sync for both dock slider and solar panel slider
-  const label = formatHour(currentHour);
-  const sliderVal = String(Math.round(currentHour * 20) / 20);
-  if (dom.timeSlider && document.activeElement !== dom.timeSlider) {
-    dom.timeSlider.value = sliderVal;
-  }
-  if (dom.timeValue) {
-    dom.timeValue.textContent = label;
-    dom.timeSlider?.setAttribute('aria-valuetext', label);
-  }
-  if (dom.solarTimeSlider && document.activeElement !== dom.solarTimeSlider) {
-    dom.solarTimeSlider.value = sliderVal;
-  }
-  if (dom.solarTimeValue) {
-    dom.solarTimeValue.textContent = label;
-    dom.solarTimeSlider?.setAttribute('aria-valuetext', label);
-  }
-
-  if (!isSyncingProjectConfig) {
-    activeProjectConfig.horaInicial = Math.round(currentHour * 20) / 20;
-    if (dom.devCfgHora && document.activeElement !== dom.devCfgHora) {
-      dom.devCfgHora.value = String(Math.round(currentHour * 4) / 4);
-    }
-  }
-}
-
-function setSolarMode(mode) {
-  solarMode = mode === 'real' ? 'real' : 'free';
-  const isReal = solarMode === 'real';
-
-  dom.btnModeFree?.classList.toggle('active', !isReal);
-  dom.btnModeFree?.setAttribute('aria-pressed', String(!isReal));
-  dom.btnModeReal?.classList.toggle('active', isReal);
-  dom.btnModeReal?.setAttribute('aria-pressed', String(isReal));
-
-  dom.solarPanel?.classList.toggle('hidden', !isReal);
-
-  currentHour = THREE.MathUtils.clamp(currentHour, 0, 24);
-  if (dom.timeSlider) {
-    dom.timeSlider.min = '0';
-    dom.timeSlider.max = '24';
-    dom.timeSlider.value = String(Math.round(currentHour * 20) / 20);
-  }
-  if (dom.solarTimeSlider) {
-    dom.solarTimeSlider.value = String(Math.round(currentHour * 20) / 20);
-  }
-
-  if (!isSyncingProjectConfig) {
-    activeProjectConfig.modoSolar = isReal ? 'carta' : 'livre';
-    if (dom.devCfgModoSolar) dom.devCfgModoSolar.value = activeProjectConfig.modoSolar;
-  }
-
-  updateTimeOfDay(currentHour);
-}
-
-function setTimePlaying(nextPlaying) {
-  isTimePlaying = Boolean(nextPlaying);
-  if (dom.btnPlayTime) {
-    dom.btnPlayTime.classList.toggle('active', isTimePlaying);
-    dom.btnPlayTime.setAttribute('aria-pressed', String(isTimePlaying));
-    dom.btnPlayTime.title = 'Avançar / pausar horário';
-    dom.btnPlayTime.setAttribute(
-      'aria-label',
-      isTimePlaying
-        ? 'Pausar passagem automática do horário (atalho P)'
-        : 'Avançar horário do dia automaticamente (atalho P)'
-    );
-  }
-}
-
-function toggleTimePlaying() {
-  setTimePlaying(!isTimePlaying);
-}
-
-function syncDatePresetChips() {
-  const md = String(solarState.dateStr || '').slice(5); // MM-DD
-  dom.solarDateChips.forEach((chip) => {
-    const chipMd = String(chip.dataset.date || '').slice(5);
-    chip.classList.toggle('active', chipMd === md);
-  });
-}
-
-function applyCityPreset(cityKey) {
-  solarState.cityKey = cityKey;
-  const preset = CITY_PRESETS[cityKey];
-  if (preset) {
-    solarState.lat = preset.lat;
-    solarState.lon = preset.lon;
-    if (dom.solarLat) dom.solarLat.value = String(preset.lat);
-    if (dom.solarLon) dom.solarLon.value = String(preset.lon);
-  }
-  if (!isSyncingProjectConfig) {
-    activeProjectConfig.cidade = solarState.cityKey;
-    activeProjectConfig.latitude = Math.round(solarState.lat * 100) / 100;
-    activeProjectConfig.longitude = Math.round(solarState.lon * 100) / 100;
-  }
-  syncLocationReadonlyUI();
-  updateTimeOfDay(currentHour);
-}
-
-function setSolarArcVisible(visible) {
-  solarState.showSolarArc = Boolean(visible);
-  dom.btnSolarArc?.classList.toggle('active', solarState.showSolarArc);
-  dom.btnSolarArc?.setAttribute('aria-pressed', String(solarState.showSolarArc));
-  solarArcHelper.update(solarState.lastAzimuthDeg, solarState.lastElevationDeg);
-}
-
-function applyWeatherPreset() {
-  const preset = WEATHER_PRESETS[weatherIndex];
-  sharedAnimUniforms.uWindStrength.value = preset.wind;
-  if (dom.weatherLabel) {
-    dom.weatherLabel.textContent = preset.label;
-  }
-  dom.btnWeather?.classList.toggle('active', preset.key === 'windy');
-  if (!isSyncingProjectConfig) {
-    activeProjectConfig.clima = WEATHER_KEY_TO_CLIMA[preset.key] || 'brisa';
-    if (dom.devCfgClima) dom.devCfgClima.value = activeProjectConfig.clima;
-  }
-  updateTimeOfDay(currentHour);
-}
-
-function cycleWeatherPreset() {
-  weatherIndex = (weatherIndex + 1) % WEATHER_PRESETS.length;
-  applyWeatherPreset();
+  urbanLifeSystem.setNightGlow(solarSystem.getTrafficLightsFactor());
 }
 
 // ============================================================================
@@ -6972,14 +5985,7 @@ function syncDevPanelUI() {
   if (dom.devCfgCurvasOcultarGrama) {
     dom.devCfgCurvasOcultarGrama.checked = activeProjectConfig.ocultarGramaCurvas;
   }
-  if (dom.solarCity) dom.solarCity.value = solarState.cityKey;
-  if (dom.solarLat && document.activeElement !== dom.solarLat) {
-    dom.solarLat.value = String(solarState.lat);
-  }
-  if (dom.solarLon && document.activeElement !== dom.solarLon) {
-    dom.solarLon.value = String(solarState.lon);
-  }
-  syncNorthControlsUI();
+  solarSystem.syncDevLocationUI();
   syncDevFichaInputs(activeProjectFicha);
   renderDevViewsList();
 }
@@ -6997,7 +6003,7 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
       activeDynamicState.butterflySystem.update(
         0,
         sharedAnimUniforms.uTime.value,
-        solarState.lastElevationDeg,
+        solarSystem.getLastElevationDeg(),
         isClayMode,
         cfg.borboletas,
         qualityPreset.particlesMult
@@ -7025,9 +6031,9 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
       activeDynamicState.cloudSystem.update(
         0,
         sharedAnimUniforms.uTime.value,
-        WEATHER_PRESETS[weatherIndex].wind,
-        currentGoldenFactor,
-        currentNightFactor,
+        solarSystem.getCurrentWeather().wind,
+        solarSystem.getGoldenFactor(),
+        solarSystem.getNightFactor(),
         isClayMode,
         getCloudQualityConfig(cfg)
       );
@@ -7039,11 +6045,11 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
     urbanLifeSystem.refreshNow({
       cfg,
       trafficEnabled: isTrafficEnabled,
-      trafficLightsFactor: currentTrafficLightsFactor,
+      trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
     });
 
     // 4.7. Night lighting intensity (MAT_LUZ_QUENTE / MAT_LUZ_FRIA / LUZ_)
-    updateNightLights(currentNightFactor);
+    updateNightLights(solarSystem.getNightFactor());
 
     // 5. Bed ecosystem (MAT_LEITO fish & algae when present)
     for (const obj of activeDynamicState.bedEcosystemObjects) {
@@ -7074,24 +6080,6 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
 
     // 8. Initial scene presets (location, North, solar mode, hour, climate, soil cut)
     if (applyPresets) {
-      solarState.cityKey = cfg.cidade;
-      solarState.lat = cfg.latitude;
-      solarState.lon = cfg.longitude;
-      if (dom.solarCity) dom.solarCity.value = cfg.cidade;
-      if (dom.solarLat) dom.solarLat.value = String(cfg.latitude);
-      if (dom.solarLon) dom.solarLon.value = String(cfg.longitude);
-
-      const resolvedNorth =
-        typeof cfg.norteGraus === 'number' && Number.isFinite(cfg.norteGraus)
-          ? cfg.norteGraus
-          : typeof solarState.modelNorthAngleDeg === 'number' && Number.isFinite(solarState.modelNorthAngleDeg)
-            ? solarState.modelNorthAngleDeg
-            : 0;
-      solarState.northAngleDeg = resolvedNorth;
-      syncNorthControlsUI();
-      syncLocationReadonlyUI();
-
- 
       if (!ENABLE_WHITE_MODEL) {
         isClayMode = false;
         sharedAnimUniforms.uClayMode.value = 0.0;
@@ -7100,13 +6088,7 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
       isSoilGeological = cfg.corteSolo !== 'liso';
       applySoilCutMode();
 
-      weatherIndex = CLIMA_TO_WEATHER_INDEX[cfg.clima] ?? 1;
-      sharedAnimUniforms.uWindStrength.value = WEATHER_PRESETS[weatherIndex].wind;
-      if (dom.weatherLabel) dom.weatherLabel.textContent = WEATHER_PRESETS[weatherIndex].label;
-      dom.btnWeather?.classList.toggle('active', WEATHER_PRESETS[weatherIndex].key === 'windy');
-
-      currentHour = cfg.horaInicial;
-      setSolarMode(cfg.modoSolar === 'carta' ? 'real' : 'free');
+      solarSystem.applyProjectPresets(cfg);
     }
   } finally {
     isSyncingProjectConfig = false;
@@ -7195,17 +6177,9 @@ function buildPersistableFichaSnapshot() {
 }
 
 function buildPersistableConfigSnapshot() {
-  const liveNorth =
-    normalizeNorthAngleDeg(solarState.northAngleDeg) ??
-    normalizeNorthAngleDeg(dom.solarNorthSlider?.value) ??
-    normalizeNorthAngleDeg(activeProjectConfig.norteGraus) ??
-    0;
   return normalizeProjectConfig({
     ...activeProjectConfig,
-    cidade: solarState.cityKey,
-    latitude: solarState.lat,
-    longitude: solarState.lon,
-    norteGraus: liveNorth,
+    ...solarSystem.getPersistableSnapshot(activeProjectConfig.norteGraus),
     vistas: cameraViewManager.getSerializableConfig(),
   });
 }
@@ -7327,14 +6301,14 @@ function applyMaterialMode() {
     copasProcedurais: activeProjectConfig.copasProcedurais,
   });
 
-  urbanLifeSystem.applyClayMode(isClayMode, currentTrafficLightsFactor);
+  urbanLifeSystem.applyClayMode(isClayMode, solarSystem.getTrafficLightsFactor());
   if (activeDynamicState.cloudSystem) {
     activeDynamicState.cloudSystem.update(
       0,
       sharedAnimUniforms.uTime.value,
-      WEATHER_PRESETS[weatherIndex].wind,
-      currentGoldenFactor,
-      currentNightFactor,
+      solarSystem.getCurrentWeather().wind,
+      solarSystem.getGoldenFactor(),
+      solarSystem.getNightFactor(),
       isClayMode,
       getCloudQualityConfig(activeProjectConfig)
     );
@@ -7343,7 +6317,7 @@ function applyMaterialMode() {
     activeDynamicState.butterflySystem.update(
       0,
       sharedAnimUniforms.uTime.value,
-      solarState.lastElevationDeg,
+      solarSystem.getLastElevationDeg(),
       isClayMode,
       activeProjectConfig.borboletas,
       qualityController.getPreset().particlesMult
@@ -7353,7 +6327,7 @@ function applyMaterialMode() {
   waterSystem.setClayMode(isClayMode);
   contourSystem.setClayMode(isClayMode);
   grassSystem.applyConfig(activeProjectConfig, { isContoursEnabled, isClayMode });
-  updateNightLights(currentNightFactor);
+  updateNightLights(solarSystem.getNightFactor());
 
   dom.btnClayMode?.classList.toggle('active', isClayMode);
   dom.btnClayMode?.setAttribute('aria-pressed', String(isClayMode));
@@ -7586,7 +6560,10 @@ function renderDevViewsList(focusViewId = null) {
     btnUpdate.title = 'Sobrescrever posição e alvo desta vista com a câmera atual';
     btnUpdate.addEventListener('click', () => {
       const includeHour = Boolean(dom.devViewLinkHour?.checked);
-      const updated = cameraViewManager.updateViewFromCamera(view.id, { includeHour, currentHour });
+      const updated = cameraViewManager.updateViewFromCamera(view.id, {
+        includeHour,
+        currentHour: solarSystem.getCurrentHour(),
+      });
       if (updated) {
         syncProjectViewsState();
         setDevStatus(`Ângulo de "${updated.nome}" atualizado.`, 'success');
@@ -7791,7 +6768,7 @@ function frameModel(modelRoot) {
   controls.minDistance = modelRadius * 0.42;
   controls.maxDistance = modelRadius * 5.5;
 
-  updateTimeOfDay(currentHour);
+  solarSystem.updateTimeOfDay(solarSystem.getCurrentHour());
   cameraViewManager.resetToInitialView(false);
 }
 
@@ -7887,7 +6864,7 @@ function selectProject(index) {
   }
 
   const project = projects[index];
-  setTimePlaying(false);
+  solarSystem.setTimePlaying(false);
   activeProjectIndex = index;
   updateActiveUI(index);
 
@@ -8062,7 +7039,7 @@ function updateViewportSize() {
   renderer.setSize(width, height, false);
   composer.setPixelRatio(pixelRatio);
   composer.setSize(width, height);
-  grassSystem.updateFireflies(solarState.lastElevationDeg);
+  grassSystem.updateFireflies(solarSystem.getLastElevationDeg());
 
   if (activeModelGroup) {
     computeCameraPresets(modelCenter, modelRadius);
@@ -8143,15 +7120,15 @@ function applyQualityPreset(preset) {
   urbanLifeSystem.refreshNow({
     cfg: activeProjectConfig,
     trafficEnabled: isTrafficEnabled,
-    trafficLightsFactor: currentTrafficLightsFactor,
+    trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
   });
   if (activeDynamicState.cloudSystem) {
     activeDynamicState.cloudSystem.update(
       0,
       sharedAnimUniforms.uTime.value,
-      WEATHER_PRESETS[weatherIndex].wind,
-      currentGoldenFactor,
-      currentNightFactor,
+      solarSystem.getCurrentWeather().wind,
+      solarSystem.getGoldenFactor(),
+      solarSystem.getNightFactor(),
       isClayMode,
       getCloudQualityConfig(activeProjectConfig)
     );
@@ -8160,7 +7137,7 @@ function applyQualityPreset(preset) {
     activeDynamicState.butterflySystem.update(
       0,
       sharedAnimUniforms.uTime.value,
-      solarState.lastElevationDeg,
+      solarSystem.getLastElevationDeg(),
       isClayMode,
       activeProjectConfig.borboletas,
       preset.particlesMult
@@ -8181,87 +7158,7 @@ resizeObserver.observe(dom.container);
 
 dom.btnResetCamera.addEventListener('click', () => resetCamera(true));
 
-dom.btnModeFree?.addEventListener('click', () => setSolarMode('free'));
-dom.btnModeReal?.addEventListener('click', () => setSolarMode('real'));
-
-dom.solarPanelToggle?.addEventListener('click', () => {
-  const isCollapsed = dom.solarPanel.classList.toggle('collapsed');
-  dom.solarPanelToggle.setAttribute('aria-expanded', String(!isCollapsed));
-});
-
-dom.solarCity?.addEventListener('change', (event) => {
-  applyCityPreset(event.target.value);
-});
-
-const handleManualCoords = () => {
-  const lat = Number(dom.solarLat?.value);
-  const lon = Number(dom.solarLon?.value);
-  if (!Number.isNaN(lat)) solarState.lat = THREE.MathUtils.clamp(lat, -90, 90);
-  if (!Number.isNaN(lon)) solarState.lon = THREE.MathUtils.clamp(lon, -180, 180);
-  solarState.cityKey = 'custom';
-  if (dom.solarCity) dom.solarCity.value = 'custom';
-  updateTimeOfDay(currentHour);
-};
-dom.solarLat?.addEventListener('input', handleManualCoords);
-dom.solarLon?.addEventListener('input', handleManualCoords);
-
-dom.solarDateChips.forEach((chip) => {
-  chip.addEventListener('click', () => {
-    const dateVal = chip.dataset.date;
-    if (!dateVal) return;
-    solarState.dateStr = dateVal;
-    if (dom.solarDate) dom.solarDate.value = dateVal;
-    syncDatePresetChips();
-    updateTimeOfDay(currentHour);
-  });
-});
-
-dom.solarDate?.addEventListener('change', (event) => {
-  if (!event.target.value) return;
-  solarState.dateStr = event.target.value;
-  syncDatePresetChips();
-  updateTimeOfDay(currentHour);
-});
-
-const handleNorthSliderUpdate = (event, syncSliderThumb = false) => {
-  const normalized = normalizeNorthAngleDeg(event.target.value) ?? 0;
-  solarState.northAngleDeg = normalized;
-  if (!isSyncingProjectConfig) {
-    activeProjectConfig.norteGraus = normalized;
-  }
-  if (syncSliderThumb) {
-    syncNorthControlsUI();
-  } else if (dom.solarNorthValue) {
-    dom.solarNorthValue.textContent = `${normalized}°`;
-  }
-  updateTimeOfDay(currentHour);
-};
-dom.solarNorthSlider?.addEventListener('input', (event) => handleNorthSliderUpdate(event, false));
-dom.solarNorthSlider?.addEventListener('change', (event) => handleNorthSliderUpdate(event, true));
-
-dom.btnSolarArc?.addEventListener('click', () => {
-  setSolarArcVisible(!solarState.showSolarArc);
-});
-
-dom.btnPlayTime?.addEventListener('click', toggleTimePlaying);
-
-dom.timeSlider?.addEventListener('pointerdown', () => {
-  setTimePlaying(false);
-});
-dom.timeSlider?.addEventListener('input', (event) => {
-  setTimePlaying(false);
-  updateTimeOfDay(Number(event.target.value));
-});
-
-dom.solarTimeSlider?.addEventListener('pointerdown', () => {
-  setTimePlaying(false);
-});
-dom.solarTimeSlider?.addEventListener('input', (event) => {
-  setTimePlaying(false);
-  updateTimeOfDay(Number(event.target.value));
-});
-
-dom.btnWeather?.addEventListener('click', cycleWeatherPreset);
+// Solar, North, Play/Pause & Weather dock controls are bound inside solarSystem.bindControls() (js/solar.js)
 dom.btnSoilMode?.addEventListener('click', toggleSoilCutMode);
 dom.btnTraffic?.addEventListener('click', toggleTrafficMode);
 dom.btnQuality?.addEventListener('click', () => qualityController.cycleTier());
@@ -8385,7 +7282,7 @@ if (IS_DEV_MODE) {
     urbanLifeSystem.refreshNow({
       cfg: activeProjectConfig,
       trafficEnabled: isTrafficEnabled,
-      trafficLightsFactor: currentTrafficLightsFactor,
+      trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
     });
   };
 
@@ -8428,7 +7325,7 @@ if (IS_DEV_MODE) {
     urbanLifeSystem.updateTraffic(0, {
       cfg: activeProjectConfig,
       trafficEnabled: isTrafficEnabled,
-      trafficLightsFactor: currentTrafficLightsFactor,
+      trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
     });
   });
 
@@ -8506,9 +7403,9 @@ if (IS_DEV_MODE) {
       activeDynamicState.cloudSystem.update(
         0,
         sharedAnimUniforms.uTime.value,
-        WEATHER_PRESETS[weatherIndex].wind,
-        currentGoldenFactor,
-        currentNightFactor,
+        solarSystem.getCurrentWeather().wind,
+        solarSystem.getGoldenFactor(),
+        solarSystem.getNightFactor(),
         isClayMode,
         getCloudQualityConfig(activeProjectConfig)
       );
@@ -8580,7 +7477,7 @@ if (IS_DEV_MODE) {
     if (dom.devCfgIntensidadeLuzesVal) {
       dom.devCfgIntensidadeLuzesVal.textContent = `${activeProjectConfig.intensidadeLuzes.toFixed(2)}×`;
     }
-    updateNightLights(currentNightFactor);
+    updateNightLights(solarSystem.getNightFactor());
   });
 
   // Custom camera views controls (Dev Mode)
@@ -8588,7 +7485,7 @@ if (IS_DEV_MODE) {
     const includeHour = Boolean(dom.devViewLinkHour?.checked);
     const created = cameraViewManager.captureCurrentView({
       includeHour,
-      currentHour,
+      currentHour: solarSystem.getCurrentHour(),
     });
     if (!created) {
       setDevStatus('Limite máximo de 12 vistas personalizadas atingido.', 'error');
@@ -8738,11 +7635,11 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'v':
     case 'V':
-      cycleWeatherPreset();
+      solarSystem.cycleWeatherPreset();
       break;
     case 'p':
     case 'P':
-      toggleTimePlaying();
+      solarSystem.toggleTimePlaying();
       break;
     case 's':
     case 'S':
@@ -8753,137 +7650,7 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// ============================================================================
-// Interactive 3D Sun ↔ Moon Drag Controller (Continuous 24h Cycle)
-// ============================================================================
-
-const celestialRaycaster = new THREE.Raycaster();
-const celestialPointerNdc = new THREE.Vector2();
-const celestialDragState = {
-  active: false,
-  pointerId: null,
-  body: 'sun',
-  isHovering: false,
-};
-
-function setCelestialRayFromEvent(event) {
-  const rect = renderer.domElement.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
-  celestialPointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  celestialPointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  celestialRaycaster.setFromCamera(celestialPointerNdc, camera);
-  return true;
-}
-
-function hitTestCelestialOrb(event) {
-  if (!setCelestialRayFromEvent(event)) return null;
-  const targets = solarArcHelper.getHitTargets();
-  if (!targets || targets.length === 0) return null;
-  const hits = celestialRaycaster.intersectObjects(targets, false);
-  return hits.length > 0 ? hits[0] : null;
-}
-
-// Capture phase fires BEFORE OrbitControls so grabbing the Sun/Moon never orbits the camera
-function handleCelestialPointerDown(event) {
-  if (event.pointerType === 'mouse' && event.button !== 0) return;
-  const hit = hitTestCelestialOrb(event);
-  if (!hit) return;
-
-  celestialDragState.active = true;
-  celestialDragState.pointerId = event.pointerId;
-  celestialDragState.body = hit.object.userData?.celestialBody || solarArcHelper.getActiveBody();
-  celestialDragState.isHovering = true;
-
-  controls.enabled = false;
-  setTimePlaying(false);
-  cameraViewManager.cancelAnimation();
-  waterSystem.cancelPointer();
-
-  renderer.domElement.style.cursor = 'grabbing';
-  solarArcHelper.setHoverState(true, true);
-
-  event.preventDefault();
-  event.stopPropagation();
-  try {
-    renderer.domElement.setPointerCapture(event.pointerId);
-  } catch {
-    // Ignore if pointer capture is unsupported
-  }
-}
-
-function handleCelestialPointerMove(event) {
-  if (celestialDragState.active) {
-    if (event.pointerId !== celestialDragState.pointerId) return;
-    if (!setCelestialRayFromEvent(event)) return;
-
-    const nextHour = solarArcHelper.projectRayToHour(
-      celestialRaycaster.ray,
-      currentHour,
-      celestialDragState.body
-    );
-    updateTimeOfDay(nextHour);
-
-    // Flip tracked body once clearly across the horizon so continuous 24h loops work effortlessly
-    if (celestialDragState.body === 'sun' && solarState.lastElevationDeg < -5.5) {
-      celestialDragState.body = 'moon';
-    } else if (celestialDragState.body === 'moon' && solarState.lastElevationDeg > 5.5) {
-      celestialDragState.body = 'sun';
-    }
-
-    renderer.domElement.style.cursor = 'grabbing';
-    event.preventDefault();
-    return;
-  }
-
-  // Idle hover check (skip while OrbitControls is actively rotating with a mouse button pressed)
-  if (event.buttons > 0) {
-    if (celestialDragState.isHovering) {
-      celestialDragState.isHovering = false;
-      renderer.domElement.style.cursor = '';
-      solarArcHelper.setHoverState(false, false);
-    }
-    return;
-  }
-
-  const hovered = Boolean(hitTestCelestialOrb(event));
-  if (hovered !== celestialDragState.isHovering) {
-    celestialDragState.isHovering = hovered;
-    renderer.domElement.style.cursor = hovered ? 'grab' : '';
-    solarArcHelper.setHoverState(hovered, false);
-  }
-}
-
-function endCelestialDrag(event) {
-  if (!celestialDragState.active) return;
-  if (event && event.pointerId !== undefined && event.pointerId !== celestialDragState.pointerId) return;
-
-  const pid = celestialDragState.pointerId;
-  celestialDragState.active = false;
-  celestialDragState.pointerId = null;
-
-  controls.enabled = true;
-
-  if (pid !== null) {
-    try {
-      if (renderer.domElement.hasPointerCapture?.(pid)) {
-        renderer.domElement.releasePointerCapture(pid);
-      }
-    } catch {
-      // Ignore release errors
-    }
-  }
-
-  const stillHovering = event && event.type === 'pointerup' ? Boolean(hitTestCelestialOrb(event)) : false;
-  celestialDragState.isHovering = stillHovering;
-  renderer.domElement.style.cursor = stillHovering ? 'grab' : '';
-  solarArcHelper.setHoverState(stillHovering, false);
-}
-
-renderer.domElement.addEventListener('pointerdown', handleCelestialPointerDown, { capture: true });
-renderer.domElement.addEventListener('pointermove', handleCelestialPointerMove);
-renderer.domElement.addEventListener('pointerup', endCelestialDrag);
-renderer.domElement.addEventListener('pointercancel', endCelestialDrag);
-renderer.domElement.addEventListener('lostpointercapture', endCelestialDrag);
+// Interactive 3D Sun ↔ Moon Drag Controller is managed inside solarSystem (js/solarArc.js)
 
 // ============================================================================
 // Animation Loop
@@ -8905,13 +7672,15 @@ function animate(now) {
   const elapsedSec = now * 0.001;
   sharedAnimUniforms.uTime.value = elapsedSec;
 
-  const weather = WEATHER_PRESETS[weatherIndex];
+  const weather = solarSystem.getCurrentWeather();
 
-  // Smooth automatic solar clock progression (Play/Pause button or shortcut P)
-  if (isTimePlaying && dt > 0) {
-    const nextHour = (currentHour + TIME_PLAY_SPEED * dt) % 24;
-    updateTimeOfDay(nextHour);
-  }
+  // Smooth automatic solar clock progression (Play/Pause button or shortcut P — js/solar.js)
+  solarSystem.step(dt);
+
+  const nightFactor = solarSystem.getNightFactor();
+  const goldenFactor = solarSystem.getGoldenFactor();
+  const trafficLightsFactor = solarSystem.getTrafficLightsFactor();
+  const sunElevationDeg = solarSystem.getLastElevationDeg();
 
   // Animate water surface normal map ripples
   if (activeDynamicState.waterMaterials.length > 0) {
@@ -8938,7 +7707,7 @@ function animate(now) {
   urbanLifeSystem.update(dt, {
     cfg: activeProjectConfig,
     trafficEnabled: isTrafficEnabled,
-    trafficLightsFactor: currentTrafficLightsFactor,
+    trafficLightsFactor,
   });
 
   // Animate volumetric cumulus clouds synced with wind, solar atmosphere & Box3 edge fade
@@ -8947,8 +7716,8 @@ function animate(now) {
       dt,
       elapsedSec,
       weather.wind,
-      currentGoldenFactor,
-      currentNightFactor,
+      goldenFactor,
+      nightFactor,
       isClayMode,
       getCloudQualityConfig(activeProjectConfig)
     );
@@ -8959,7 +7728,7 @@ function animate(now) {
     activeDynamicState.butterflySystem.update(
       dt,
       elapsedSec,
-      solarState.lastElevationDeg,
+      sunElevationDeg,
       isClayMode,
       activeProjectConfig.borboletas,
       qualityPreset.particlesMult
@@ -8968,7 +7737,7 @@ function animate(now) {
 
   // Animate circling bird flock
   if (activeProjectConfig.passaros) {
-    birdFlock.update(elapsedSec, weather.wind, currentNightFactor);
+    birdFlock.update(elapsedSec, weather.wind, nightFactor);
   } else {
     birdFlock.group.visible = false;
   }
@@ -8976,8 +7745,8 @@ function animate(now) {
   // Update spatial architectural soundscape (Web Audio API)
   audioEngine.update(dt, {
     weatherPreset: weather,
-    nightFactor: currentNightFactor,
-    sunElevationDeg: solarState.lastElevationDeg,
+    nightFactor,
+    sunElevationDeg,
     activeCam: camera,
     cfg: activeProjectConfig,
     trafficActive: isTrafficEnabled,
@@ -9027,10 +7796,10 @@ async function init() {
   updateViewportSize();
   renderPublicViewButtons();
   renderDevViewsList();
-  syncNorthControlsUI();
-  syncDatePresetChips();
-  setSolarMode('free');
-  applyWeatherPreset();
+  solarSystem.syncNorthControlsUI();
+  solarSystem.syncDatePresetChips();
+  solarSystem.setSolarMode('free');
+  solarSystem.applyWeatherPreset();
   applySoilCutMode();
   applyTrafficMode();
   applyContoursMode();
