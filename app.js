@@ -95,6 +95,7 @@ const sharedAnimUniforms = {
   uGoldenFactor: { value: 0.0 },
   uNightFactor: { value: 0.0 },
   uClayMode: { value: 0.0 },
+  uLeafDensity: { value: 1.0 },
   uWaterInteractive: { value: 1.0 },
   uRipples: {
     value: Array.from({ length: MAX_WATER_RIPPLES }, () => new THREE.Vector4(0, -999, 0, -999)),
@@ -467,6 +468,7 @@ devPanel = createDevPanelController({
   getViewButtonsSlot: () => dom.viewButtonsSlot,
   applyProjectConfigToScene: (raw, presets) => sceneController.applyProjectConfigToScene(raw, presets),
   syncGrassAndFlowersVisibility: () => sceneController.syncGrassAndFlowersVisibility(),
+  syncLeafDensity: () => sceneController.syncLeafDensity(),
   refreshCloudsNow: () => sceneController.refreshCloudsNow(),
   updateNightLights: (nightFactor) => sceneController.updateNightLights(nightFactor),
   applyContoursMode: () => sceneController.applyContoursMode(),

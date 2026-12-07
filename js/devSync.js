@@ -20,6 +20,8 @@ export function queryDevDom() {
     devCfgDensidadeGramaVal: document.getElementById('dev-cfg-densidade-grama-val'),
     devCfgDensidadeFlores: document.getElementById('dev-cfg-densidade-flores'),
     devCfgDensidadeFloresVal: document.getElementById('dev-cfg-densidade-flores-val'),
+    devCfgDensidadeFolhas: document.getElementById('dev-cfg-densidade-folhas'),
+    devCfgDensidadeFolhasVal: document.getElementById('dev-cfg-densidade-folhas-val'),
     devCfgPessoasParque: document.getElementById('dev-cfg-pessoas-parque'),
     devCfgQtdParque: document.getElementById('dev-cfg-qtd-parque'),
     devCfgQtdParqueVal: document.getElementById('dev-cfg-qtd-parque-val'),
@@ -214,6 +216,12 @@ export function syncDevConfigInputs(devDom, project, cfg) {
   }
   if (devDom.devCfgDensidadeFloresVal) {
     devDom.devCfgDensidadeFloresVal.textContent = `${cfg.densidadeFlores.toFixed(1)}×`;
+  }
+  if (devDom.devCfgDensidadeFolhas) {
+    devDom.devCfgDensidadeFolhas.value = String(cfg.densidadeFolhas);
+  }
+  if (devDom.devCfgDensidadeFolhasVal) {
+    devDom.devCfgDensidadeFolhasVal.textContent = `${Math.round(cfg.densidadeFolhas * 100)}%`;
   }
   if (devDom.devCfgPessoasParque) devDom.devCfgPessoasParque.checked = cfg.pessoasParque;
   if (devDom.devCfgQtdParque) devDom.devCfgQtdParque.value = String(cfg.quantidadeParque);

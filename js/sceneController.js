@@ -64,6 +64,12 @@ export function createSceneController({
     });
   }
 
+  function syncLeafDensity() {
+    if (sharedAnimUniforms?.uLeafDensity) {
+      sharedAnimUniforms.uLeafDensity.value = state.activeProjectConfig.densidadeFolhas;
+    }
+  }
+
   function applySoilCutMode() {
     materialSystem.applySoilCutMode(activeDynamicState.soilCutMeshes, {
       isSoilGeological: state.isSoilGeological,
@@ -182,6 +188,7 @@ export function createSceneController({
 
     try {
       syncGrassAndFlowersVisibility();
+      syncLeafDensity();
       const qualityPreset = qualityController.getPreset();
       activeDynamicState.butterflySystem?.update(
         0,
@@ -312,6 +319,7 @@ export function createSceneController({
     getCloudQualityConfig,
     updateNightLights,
     syncGrassAndFlowersVisibility,
+    syncLeafDensity,
     applySoilCutMode,
     toggleSoilCutMode,
     applyTrafficMode,

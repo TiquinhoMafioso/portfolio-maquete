@@ -6,6 +6,34 @@ import { GLSL_TRIPLANAR_HELPERS } from './groundShaders.js';
 // Wind shader injection, MAT_TRONCO / MAT_TRONCO_CLARO and MAT_COPA* shaders
 // ============================================================================
 
+export const LEAF_DENSITY_MIN = 0.25;
+export const LEAF_DENSITY_MAX = 1.0;
+export const DEFAULT_LEAF_DENSITY = 1.0;
+
+export function normalizeLeafDensity(raw) {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) return DEFAULT_LEAF_DENSITY;
+  return THREE.MathUtils.clamp(
+    Math.round(parsed * 20) / 20,
+    LEAF_DENSITY_MIN,
+    LEAF_DENSITY_MAX
+  );
+}
+
+const GLSL_LEAF_HASH = `
+float hash13Leaf( vec3 p3 ) {
+  p3 = fract( p3 * 0.1031 );
+  p3 += dot( p3, p3.zyx + 31.32 );
+  return fract( ( p3.x + p3.y ) * p3.z );
+}`;
+
+const GLSL_LEAF_ALPHATEST_FRAGMENT = `
+#ifdef USE_ALPHATEST
+  float leafDensityT = clamp( ( uLeafDensity - 0.25 ) / 0.75, 0.0, 1.0 );
+  float effectiveAlphaTest = mix( min( alphaTest + 0.23, 0.80 ), alphaTest, leafDensityT );
+  if ( vLeafKeepHash > uLeafDensity || diffuseColor.a < effectiveAlphaTest ) discard;
+#endif`;
+
 // Inject GPU world-space wind animation into a MeshStandardMaterial
 export function attachWindShader(material, options = {}, sharedAnimUniforms) {
   const {
@@ -250,8 +278,77 @@ export function createLightBarkMaterial(baseY, heightSpan, { lightBarkTextures }
   return mat;
 }
 
+// Synchronized shadow depth material for broadleaf canopy foliage (wind + uLeafDensity)
+function createCanopyFoliageDepthMaterial({ foliageClusterTexture, sharedAnimUniforms, leafDensityUniform }) {
+  const depthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: foliageClusterTexture,
+    alphaTest: 0.45,
+    side: THREE.DoubleSide,
+  });
+
+  depthMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedAnimUniforms.uTime;
+    shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
+    shader.uniforms.uLeafDensity = leafDensityUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform float uWindStrength;
+        uniform float uLeafDensity;
+        varying float vLeafKeepHash;
+        ${GLSL_LEAF_HASH}`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vec4 wLeaf = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          vec3 leafSeedPos = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
+          vec4 instOrg = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+          wLeaf = modelMatrix * instanceMatrix * wLeaf;
+        #else
+          vec3 leafSeedPos = floor( position * 4.0 + 0.5 ) * 0.25;
+          vec4 instOrg = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+          wLeaf = modelMatrix * wLeaf;
+        #endif
+        vLeafKeepHash = hash13Leaf( leafSeedPos * 19.37 + vec3( 1.13, 2.71, 4.19 ) );
+        float pLeaf = instOrg.x * 2.3 + instOrg.y * 1.9 + instOrg.z * 2.5;
+        float canopyWave = sin( uTime * ( 1.55 + uWindStrength * 1.05 ) + pLeaf );
+        float leafFlutter = sin( uTime * ( 4.1 + uWindStrength * 1.75 ) + pLeaf * 3.1 + transformed.x * 7.2 ) * 0.44;
+        float amp = ( 0.0065 + uWindStrength * 0.022 ) * ( 0.42 + length( transformed ) );
+        wLeaf.x += ( canopyWave + leafFlutter ) * amp;
+        wLeaf.z += cos( uTime * ( 1.35 + uWindStrength * 0.82 ) + pLeaf * 1.4 ) * amp * 0.68;
+        wLeaf.y += sin( uTime * ( 3.1 + uWindStrength * 1.25 ) + pLeaf * 2.1 ) * amp * 0.3;
+
+        vec4 mvPosition = viewMatrix * wLeaf;
+        gl_Position = projectionMatrix * mvPosition;
+        #ifdef USE_INSTANCING
+          if ( vLeafKeepHash > uLeafDensity ) {
+            gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+          }
+        #endif`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uLeafDensity;
+        varying float vLeafKeepHash;`
+      )
+      .replace('#include <alphatest_fragment>', GLSL_LEAF_ALPHATEST_FRAGMENT);
+  };
+  depthMat.customProgramCacheKey = () => 'canopy-broadleaf-depth-v1';
+  depthMat.needsUpdate = true;
+  return depthMat;
+}
+
 // Broadleaf foliage material with smooth radial canopy normals (no dark backfaces), lively flutter & warm sunlit lift
 export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimUniforms }) {
+  const leafDensityUniform = sharedAnimUniforms?.uLeafDensity || { value: DEFAULT_LEAF_DENSITY };
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: foliageClusterTexture,
@@ -267,6 +364,7 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
     shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
     shader.uniforms.uSunDir = sharedAnimUniforms.uSunDir;
     shader.uniforms.uSunWarmth = sharedAnimUniforms.uSunWarmth;
+    shader.uniforms.uLeafDensity = leafDensityUniform;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -275,8 +373,11 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
         attribute vec3 aCanopyNormal;
         uniform float uTime;
         uniform float uWindStrength;
+        uniform float uLeafDensity;
         varying vec3 vLeafWorldPos;
-        varying vec3 vCanopyWorldNormal;`
+        varying vec3 vCanopyWorldNormal;
+        varying float vLeafKeepHash;
+        ${GLSL_LEAF_HASH}`
       )
       .replace(
         '#include <defaultnormal_vertex>',
@@ -288,12 +389,15 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
         '#include <project_vertex>',
         `vec4 wLeaf = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
+          vec3 leafSeedPos = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
           vec4 instOrg = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
           wLeaf = modelMatrix * instanceMatrix * wLeaf;
         #else
+          vec3 leafSeedPos = floor( position * 4.0 + 0.5 ) * 0.25;
           vec4 instOrg = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
           wLeaf = modelMatrix * wLeaf;
         #endif
+        vLeafKeepHash = hash13Leaf( leafSeedPos * 19.37 + vec3( 1.13, 2.71, 4.19 ) );
         float pLeaf = instOrg.x * 2.3 + instOrg.y * 1.9 + instOrg.z * 2.5;
         float canopyWave = sin( uTime * ( 1.55 + uWindStrength * 1.05 ) + pLeaf );
         float leafFlutter = sin( uTime * ( 4.1 + uWindStrength * 1.75 ) + pLeaf * 3.1 + transformed.x * 7.2 ) * 0.44;
@@ -306,7 +410,12 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
         vCanopyWorldNormal = normalize( aCanopyNormal );
 
         vec4 mvPosition = viewMatrix * wLeaf;
-        gl_Position = projectionMatrix * mvPosition;`
+        gl_Position = projectionMatrix * mvPosition;
+        #ifdef USE_INSTANCING
+          if ( vLeafKeepHash > uLeafDensity ) {
+            gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+          }
+        #endif`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -315,9 +424,12 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
         `#include <common>
         uniform vec3 uSunDir;
         uniform float uSunWarmth;
+        uniform float uLeafDensity;
         varying vec3 vLeafWorldPos;
-        varying vec3 vCanopyWorldNormal;`
+        varying vec3 vCanopyWorldNormal;
+        varying float vLeafKeepHash;`
       )
+      .replace('#include <alphatest_fragment>', GLSL_LEAF_ALPHATEST_FRAGMENT)
       .replace(
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
@@ -340,13 +452,88 @@ export function createCanopyFoliageMaterial({ foliageClusterTexture, sharedAnimU
         diffuseColor.rgb += warmGlow;`
       );
   };
-  mat.customProgramCacheKey = () => 'canopy-broadleaf-cutout-v3';
+  mat.userData.customDepthMaterial = createCanopyFoliageDepthMaterial({
+    foliageClusterTexture,
+    sharedAnimUniforms,
+    leafDensityUniform,
+  });
+  mat.customProgramCacheKey = () => 'canopy-broadleaf-cutout-v4';
   mat.needsUpdate = true;
   return mat;
 }
 
+// Synchronized shadow depth material for conifer pine canopies (wind + uLeafDensity)
+function createPineCanopyDepthMaterial({ pineFrondTexture, sharedAnimUniforms, leafDensityUniform }) {
+  const depthMat = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: pineFrondTexture,
+    alphaTest: 0.45,
+    side: THREE.DoubleSide,
+  });
+
+  depthMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedAnimUniforms.uTime;
+    shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
+    shader.uniforms.uLeafDensity = leafDensityUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform float uWindStrength;
+        uniform float uLeafDensity;
+        varying float vLeafKeepHash;
+        ${GLSL_LEAF_HASH}`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vec4 wPine = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          vec3 leafSeedPos = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
+          vec4 instOrgP = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+          wPine = modelMatrix * instanceMatrix * wPine;
+        #else
+          vec3 leafSeedPos = floor( position * 4.0 + 0.5 ) * 0.25;
+          vec4 instOrgP = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
+          wPine = modelMatrix * wPine;
+        #endif
+        vLeafKeepHash = hash13Leaf( leafSeedPos * 19.37 + vec3( 1.13, 2.71, 4.19 ) );
+        float tipWeight = clamp( transformed.z, 0.0, 1.1 );
+        float pPine = instOrgP.x * 1.45 + instOrgP.y * 1.2 + instOrgP.z * 1.55;
+        float sway = sin( uTime * ( 0.95 + uWindStrength * 0.58 ) + pPine )
+                   + 0.22 * sin( uTime * ( 2.1 + uWindStrength * 0.9 ) + pPine * 2.1 );
+        float amp = ( 0.005 + uWindStrength * 0.017 ) * ( 0.25 + tipWeight );
+        wPine.x += sway * amp;
+        wPine.z += cos( uTime * ( 0.82 + uWindStrength * 0.48 ) + pPine * 1.2 ) * amp * 0.6;
+        wPine.y -= abs( sway ) * amp * 0.16;
+
+        vec4 mvPosition = viewMatrix * wPine;
+        gl_Position = projectionMatrix * mvPosition;
+        #ifdef USE_INSTANCING
+          if ( vLeafKeepHash > uLeafDensity ) {
+            gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+          }
+        #endif`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uLeafDensity;
+        varying float vLeafKeepHash;`
+      )
+      .replace('#include <alphatest_fragment>', GLSL_LEAF_ALPHATEST_FRAGMENT);
+  };
+  depthMat.customProgramCacheKey = () => 'canopy-pine-depth-v1';
+  depthMat.needsUpdate = true;
+  return depthMat;
+}
+
 // Conifer needle frond material with smooth radial normals, cadenced slower wind sway & cool spruce-pine shading
 export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms }) {
+  const leafDensityUniform = sharedAnimUniforms?.uLeafDensity || { value: DEFAULT_LEAF_DENSITY };
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: pineFrondTexture,
@@ -362,6 +549,7 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
     shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
     shader.uniforms.uSunDir = sharedAnimUniforms.uSunDir;
     shader.uniforms.uSunWarmth = sharedAnimUniforms.uSunWarmth;
+    shader.uniforms.uLeafDensity = leafDensityUniform;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -370,8 +558,11 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
         attribute vec3 aCanopyNormal;
         uniform float uTime;
         uniform float uWindStrength;
+        uniform float uLeafDensity;
         varying vec3 vPineWorldPos;
-        varying vec3 vPineWorldNormal;`
+        varying vec3 vPineWorldNormal;
+        varying float vLeafKeepHash;
+        ${GLSL_LEAF_HASH}`
       )
       .replace(
         '#include <defaultnormal_vertex>',
@@ -382,12 +573,15 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
         '#include <project_vertex>',
         `vec4 wPine = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
+          vec3 leafSeedPos = ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;
           vec4 instOrgP = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
           wPine = modelMatrix * instanceMatrix * wPine;
         #else
+          vec3 leafSeedPos = floor( position * 4.0 + 0.5 ) * 0.25;
           vec4 instOrgP = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
           wPine = modelMatrix * wPine;
         #endif
+        vLeafKeepHash = hash13Leaf( leafSeedPos * 19.37 + vec3( 1.13, 2.71, 4.19 ) );
         // Cadenced, heavier conifer sway concentrated toward outer bough tips
         float tipWeight = clamp( transformed.z, 0.0, 1.1 );
         float pPine = instOrgP.x * 1.45 + instOrgP.y * 1.2 + instOrgP.z * 1.55;
@@ -402,7 +596,12 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
         vPineWorldNormal = normalize( aCanopyNormal );
 
         vec4 mvPosition = viewMatrix * wPine;
-        gl_Position = projectionMatrix * mvPosition;`
+        gl_Position = projectionMatrix * mvPosition;
+        #ifdef USE_INSTANCING
+          if ( vLeafKeepHash > uLeafDensity ) {
+            gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
+          }
+        #endif`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -411,9 +610,12 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
         `#include <common>
         uniform vec3 uSunDir;
         uniform float uSunWarmth;
+        uniform float uLeafDensity;
         varying vec3 vPineWorldPos;
-        varying vec3 vPineWorldNormal;`
+        varying vec3 vPineWorldNormal;
+        varying float vLeafKeepHash;`
       )
+      .replace('#include <alphatest_fragment>', GLSL_LEAF_ALPHATEST_FRAGMENT)
       .replace(
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
@@ -434,7 +636,12 @@ export function createPineCanopyMaterial({ pineFrondTexture, sharedAnimUniforms 
         diffuseColor.rgb += pineGlow;`
       );
   };
-  mat.customProgramCacheKey = () => 'canopy-pine-conifer-v1';
+  mat.userData.customDepthMaterial = createPineCanopyDepthMaterial({
+    pineFrondTexture,
+    sharedAnimUniforms,
+    leafDensityUniform,
+  });
+  mat.customProgramCacheKey = () => 'canopy-pine-conifer-v2';
   mat.needsUpdate = true;
   return mat;
 }

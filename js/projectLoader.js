@@ -12,6 +12,7 @@ import { DEFAULT_CONTOUR_CONFIG, normalizeContourConfig } from './contours.js';
 import { DEFAULT_GRASS_CONFIG, normalizeGrassConfig } from './grass.js';
 import { DEFAULT_LIGHTING_CONFIG, normalizeLightingConfig } from './lighting.js';
 import { isTransparentGlassMesh } from './materials.js';
+import { DEFAULT_LEAF_DENSITY, normalizeLeafDensity } from './vegetationShaders.js';
 import { CITY_PRESETS, CLIMA_TO_WEATHER_INDEX, readRawNorthAngleDeg } from './solar.js';
 
 export const MODELS_FOLDER = 'Projetos';
@@ -23,6 +24,7 @@ export const DEFAULT_PROJECT_CONFIG = {
   densidadeFlores: 1.0,
   borboletas: true,
   copasProcedurais: true,
+  densidadeFolhas: DEFAULT_LEAF_DENSITY,
   passaros: true,
   nuvens: true,
   quantidadeNuvens: 4,
@@ -131,6 +133,7 @@ export function normalizeProjectConfig(raw) {
     ? THREE.MathUtils.clamp(Math.round(parsedAnimCount), 1, 12)
     : DEFAULT_PROJECT_CONFIG.quantidadeAnimais;
   const grassCfg = normalizeGrassConfig(src);
+  const densidadeFolhas = normalizeLeafDensity(src.densidadeFolhas);
   const contourCfg = normalizeContourConfig(src);
   const lightingCfg = normalizeLightingConfig(src);
   const vistas = normalizeCustomViews(src.vistas, DEFAULT_CAMERA_FOV);
@@ -142,6 +145,7 @@ export function normalizeProjectConfig(raw) {
     borboletas: src.borboletas !== undefined ? Boolean(src.borboletas) : DEFAULT_PROJECT_CONFIG.borboletas,
     copasProcedurais:
       src.copasProcedurais !== undefined ? Boolean(src.copasProcedurais) : DEFAULT_PROJECT_CONFIG.copasProcedurais,
+    densidadeFolhas,
     passaros: src.passaros !== undefined ? Boolean(src.passaros) : DEFAULT_PROJECT_CONFIG.passaros,
     nuvens: src.nuvens !== undefined ? Boolean(src.nuvens) : DEFAULT_PROJECT_CONFIG.nuvens,
     quantidadeNuvens,
@@ -446,6 +450,9 @@ export function createProjectLoader({
       }
       if (child.userData?.clayMaterial) {
         materialSystem.disposeMaterialSafe(child.userData.clayMaterial);
+      }
+      if (child.customDepthMaterial) {
+        materialSystem.disposeMaterialSafe(child.customDepthMaterial);
       }
     });
 

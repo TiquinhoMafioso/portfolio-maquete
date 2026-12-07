@@ -7,6 +7,7 @@ import {
   GRASS_HEIGHT_MIN,
 } from './grass.js';
 import { LIGHTING_INTENSITY_MAX, LIGHTING_INTENSITY_MIN } from './lighting.js';
+import { LEAF_DENSITY_MAX, LEAF_DENSITY_MIN } from './vegetationShaders.js';
 import { CLIMA_TO_WEATHER_INDEX } from './solar.js';
 import {
   queryDevDom,
@@ -52,6 +53,7 @@ export function createDevPanelController({
   getViewButtonsSlot,
   applyProjectConfigToScene,
   syncGrassAndFlowersVisibility,
+  syncLeafDensity,
   refreshCloudsNow,
   updateNightLights,
   applyContoursMode,
@@ -205,6 +207,21 @@ export function createDevPanelController({
         devDom.devCfgDensidadeFloresVal.textContent = `${cfg.densidadeFlores.toFixed(1)}×`;
       }
       syncGrassAndFlowersVisibility();
+    });
+
+    listen(devDom.devCfgDensidadeFolhas, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.densidadeFolhas = THREE.MathUtils.clamp(
+        Math.round(val * 20) / 20,
+        LEAF_DENSITY_MIN,
+        LEAF_DENSITY_MAX
+      );
+      if (devDom.devCfgDensidadeFolhasVal) {
+        devDom.devCfgDensidadeFolhasVal.textContent = `${Math.round(cfg.densidadeFolhas * 100)}%`;
+      }
+      syncLeafDensity?.();
     });
 
     listen(devDom.devCfgPessoasParque, 'change', (event) => {

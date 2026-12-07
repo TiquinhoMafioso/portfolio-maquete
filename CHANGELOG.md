@@ -1,5 +1,9 @@
 # Changelog
 
+## V13 — 2026-12-07
+- Adicionado controle **Densidade das folhas** (`densidadeFolhas`, `0.25–1.0`, padrão `1.0` / `25%–100%`) em `js/state.js`, `js/projectLoader.js` (compatível com `projeto.json` antigos e persistido via `/api/save-config`) e no painel `?dev=1` (`index.html`, `js/devSync.js`, `js/devPanel.js`, `js/sceneController.js`).
+- Integrado uniform compartilhado `uLeafDensity` nos shaders de `MAT_COPA*` (`js/vegetationShaders.js`, `js/materials.js`, `js/canopyScatter.js`, `app.js`) com descarte determinístico por tufo/galho (`hash13Leaf`), ajuste fino de `alphaTest` e `customDepthMaterial` sincronizado para sombras proporcionais e limpeza completa em `dispose`.
+
 ## V12 — 2026-12-07
 - Criado `js/archMaterials.js` com texturas PBR procedurais 1024×1024 seamless (`map` em `SRGBColorSpace`, `roughnessMap` acetinado `0.30–0.42` e `normalMap` via Sobel com `anisotropy` máximo da GPU) para `MAT_MADEIRA_RIPADO` e alias `MAT_LAMINADO` (réguas em *running bond*, paleta mel/âmbar/castanho médio, veios orgânicos e juntas escuras biseladas).
 - Implementada projeção métrica triplanar em coordenadas reais do mundo (`applyMetricWorldUVs`, calibrada por `activeModelScale`) para faces verticais e horizontais do SketchUp sem UV, com `castShadow`/`receiveShadow` e descarte completo em `onModelDisposed()` na troca de projeto (`js/materials.js`, `app.js`).

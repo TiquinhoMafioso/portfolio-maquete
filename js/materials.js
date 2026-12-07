@@ -324,21 +324,25 @@ export function createMaterialSystem({
   }
 
   function createCanopyFoliageMaterial() {
-    return trackModelMaterial(
+    const mat = trackModelMaterial(
       createCanopyFoliageMaterialRaw({
         foliageClusterTexture: textures.foliageClusterTexture,
         sharedAnimUniforms,
       })
     );
+    if (mat.userData?.customDepthMaterial) trackModelMaterial(mat.userData.customDepthMaterial);
+    return mat;
   }
 
   function createPineCanopyMaterial() {
-    return trackModelMaterial(
+    const mat = trackModelMaterial(
       createPineCanopyMaterialRaw({
         pineFrondTexture: textures.pineFrondTexture,
         sharedAnimUniforms,
       })
     );
+    if (mat.userData?.customDepthMaterial) trackModelMaterial(mat.userData.customDepthMaterial);
+    return mat;
   }
 
   function prepareSoilCutForModel(soilCutMeshes, hydrology) {

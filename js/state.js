@@ -79,6 +79,7 @@
  * @property {number} densidadeFlores - Multiplicador de densidade de flores na grama.
  * @property {boolean} borboletas - Ativa borboletas animadas sobre áreas verdes.
  * @property {boolean} copasProcedurais - Ativa folhagem/copas procedurais em vegetação.
+ * @property {number} densidadeFolhas - Multiplicador de densidade das folhas das copas (0.25–1.0).
  * @property {boolean} passaros - Ativa bandos de pássaros circulando a maquete.
  * @property {boolean} nuvens - Ativa nuvens volumétricas 3D por raymarching.
  * @property {number} quantidadeNuvens - Quantidade de nuvens na cena.
@@ -105,6 +106,7 @@
  * @property {{ value: number }} uGoldenFactor
  * @property {{ value: number }} uNightFactor
  * @property {{ value: number }} uClayMode
+ * @property {{ value: number }} uLeafDensity
  * @property {{ value: number }} uWaterInteractive
  * @property {{ value: Array<import('three').Vector4> }} uRipples
  */
@@ -189,6 +191,7 @@ export const DEFAULT_PROJECT_CONFIG = Object.freeze({
   densidadeFlores: 1.0,
   borboletas: true,
   copasProcedurais: true,
+  densidadeFolhas: 1.0,
   passaros: true,
   nuvens: true,
   quantidadeNuvens: 4,

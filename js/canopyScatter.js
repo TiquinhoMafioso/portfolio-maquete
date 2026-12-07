@@ -288,6 +288,9 @@ export function scatterPineCanopies(pineEntries, parentGroup, { materialSystem, 
   );
   const pineMat = materialSystem.createPineCanopyMaterial();
   const instanced = new THREE.InstancedMesh(pineGeo, pineMat, transforms.length);
+  if (pineMat.userData?.customDepthMaterial) {
+    instanced.customDepthMaterial = pineMat.userData.customDepthMaterial;
+  }
   instanced.name = 'Procedural_MAT_COPA_PINHEIRO_Foliage';
   instanced.castShadow = true;
   instanced.receiveShadow = true;
@@ -488,6 +491,9 @@ export function scatterCanopyFoliage(canopyEntries, parentGroup, { materialSyste
   );
   const foliageMat = materialSystem.createCanopyFoliageMaterial();
   const instanced = new THREE.InstancedMesh(foliageGeo, foliageMat, transforms.length);
+  if (foliageMat.userData?.customDepthMaterial) {
+    instanced.customDepthMaterial = foliageMat.userData.customDepthMaterial;
+  }
   instanced.name = 'Procedural_MAT_COPA_Broadleaf_Foliage';
   instanced.castShadow = true;
   instanced.receiveShadow = true;
