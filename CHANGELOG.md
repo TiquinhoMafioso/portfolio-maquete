@@ -1,5 +1,9 @@
 # Changelog
 
+## V10 — 2026-12-07
+- Garantida visibilidade irrestrita e alinhamento do botão Play/Pause do horário (`#btnPlayTime`) na visualização pública (sem `?dev=1`), entre o separador de `Carta Solar` e `Hora`, sem nenhuma ocultação condicional em `index.html`, `styles.css`, `js/solar.js` ou `app.js`.
+- Adicionado `flex-wrap: wrap` na `.viewport-dock` e espaçamento balanceado em `.time-play-btn` / `.sun-control` (`styles.css`) para evitar overflow ou corte de botões das pontas em telas intermediárias, com inicialização explícita de `solarSystem.setTimePlaying(false)` em `app.js` e confirmação do clique + atalho `P`.
+
 ## V09 — 2026-12-07
 - Extraído integralmente o modo editor/curadoria (`?dev=1`) de `app.js` (e os vínculos DEV de `js/solar.js`) para `js/devPanel.js` com submódulos coesos (`js/devSync.js`, `js/devTools.js`, todos ≤ 700 linhas): painel lateral `FERRAMENTAS DEV`, inputs de `fichaTecnica`/Norte/Solar/Clima/Solo/Curvas/Escalas Urbanas/Grama/Luzes/Som/Nuvens, métricas `.glb`, editor de vistas (`views.js`) e persistência (`POST /api/save-config`, Copiar JSON, Copiar/Abrir link público).
 - Integrado `createDevPanelController` em `app.js` com injeção explícita de dependências e zero listeners ou exposições DEV na visualização pública, reduzindo `app.js` de 7.839 para 6.848 linhas (252,5 KB) com `init();` intacto.

@@ -1373,9 +1373,10 @@ body {
   bottom: 24px;
   transform: translateX(-50%);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px 10px;
   width: max-content;
   max-width: calc(100% - 36px);
   z-index: 15;
@@ -1511,9 +1512,17 @@ body {
 }
 
 .time-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 28px;
   height: 28px;
-  margin-left: 4px;
+  margin-left: 0;
+  flex-shrink: 0;
+}
+
+.time-play-btn .time-icon-play {
+  display: block;
 }
 
 .time-play-btn .time-icon-pause {
@@ -1529,7 +1538,7 @@ body {
 }
 
 .time-play-btn + .sun-control {
-  padding-left: 6px;
+  padding-left: 4px;
 }
 
 /* Solar Study Slider */
@@ -1541,6 +1550,8 @@ body {
   color: var(--text-secondary);
   font-size: 0.74rem;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   user-select: none;
 }
 

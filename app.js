@@ -6807,6 +6807,7 @@ async function init() {
   updateViewportSize();
   renderPublicViewButtons();
   solarSystem.syncDatePresetChips();
+  solarSystem.setTimePlaying(false);
   solarSystem.setSolarMode('free');
   solarSystem.applyWeatherPreset();
   applySoilCutMode();

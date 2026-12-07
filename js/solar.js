@@ -399,9 +399,11 @@ export function createSolarSystem({
   function setTimePlaying(nextPlaying) {
     isTimePlaying = Boolean(nextPlaying);
     if (dom.btnPlayTime) {
+      dom.btnPlayTime.hidden = false;
+      dom.btnPlayTime.classList.remove('hidden');
       dom.btnPlayTime.classList.toggle('active', isTimePlaying);
       dom.btnPlayTime.setAttribute('aria-pressed', String(isTimePlaying));
-      dom.btnPlayTime.title = 'Avançar / pausar horário';
+      dom.btnPlayTime.title = 'Avançar / pausar horário (P)';
       dom.btnPlayTime.setAttribute(
         'aria-label',
         isTimePlaying
