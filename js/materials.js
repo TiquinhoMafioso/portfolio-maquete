@@ -120,6 +120,8 @@ export function detectSemanticTag(node, stopAt) {
   }
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_FUMACA'))) return 'MAT_FUMACA';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ESCALA_HUMANA'))) return 'MAT_ESCALA_HUMANA';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_MADEIRA_RIPADO'))) return 'MAT_MADEIRA_RIPADO';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_LAMINADO'))) return 'MAT_LAMINADO';
 
   // Object/Group/Component prefixes
   if (hasObjectPrefix(ancestorNames, 'PEDRA_')) return 'PEDRA_';
@@ -217,6 +219,7 @@ export function createMaterialSystem({
   }
 
   function onModelDisposed() {
+    archMaterials?.onModelDisposed?.();
     if (trackedModelMaterials.size === 0) return;
     const toDispose = Array.from(trackedModelMaterials);
     trackedModelMaterials.clear();

@@ -22,6 +22,7 @@ import { createQualityController } from './js/quality.js';
 import { createUrbanLifeSystem } from './js/urbanLife.js';
 import { appState, setSceneContext } from './js/state.js';
 import { ENABLE_WHITE_MODEL, createMaterialSystem } from './js/materials.js';
+import { createArchitecturalMaterials } from './js/archMaterials.js';
 import { WEATHER_PRESETS, createSolarSystem } from './js/solar.js';
 import { createDevPanelController } from './js/devPanel.js';
 import { createSharedTextureBundle, organicNoise2D, seededNoise2D } from './js/textures.js';
@@ -255,6 +256,11 @@ const waterSystem = createWaterSystem({
   },
 });
 
+const archMaterials = createArchitecturalMaterials({
+  maxAnisotropy: renderer.capabilities.getMaxAnisotropy(),
+  getActiveModelScale: () => runtimeState.activeModelScale,
+});
+
 const materialSystem = createMaterialSystem({
   textures: sharedTextures,
   sharedAnimUniforms,
@@ -263,6 +269,7 @@ const materialSystem = createMaterialSystem({
   registerSharedMaterial,
   isSharedMaterial: (mat) => SHARED_MATERIALS.has(mat),
   isSharedTexture: (tex) => SHARED_TEXTURES.has(tex),
+  archMaterials,
 });
 
 const grassSystem = createGrassSystem({

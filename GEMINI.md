@@ -20,6 +20,7 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/textures.js` | Ativo | Fachada de texturas procedurais Canvas 2D (backdrop, rocha, corte de solo, asfalto, calçada e bundle compartilhado) |
 | `js/organicTextures.js` | Ativo | Ruído orgânico JS e texturas procedurais de cascas, terreno, trilhas, fumaça e folhagens cutout |
 | `js/materials.js` | Ativo | Fachada do mapeamento semântico SketchUp → Three.js (`MAT_*`, prefixos, corte de solo, `dispose`) |
+| `js/archMaterials.js` | Ativo | Materiais arquitetônicos PBR (`MAT_MADEIRA_RIPADO` / `MAT_LAMINADO`: texturas 1024×1024 seamless, UVs métricas e `dispose`) |
 | `js/clayMaterials.js` | Ativo | Materiais base compartilhados e modo Maquete Branca dormente (`ENABLE_WHITE_MODEL = false`) |
 | `js/groundShaders.js` | Ativo | Helpers GLSL triplanares, solo contínuo (`MAT_GRAMA`/`MAT_TERRENO`) e corte geológico (`MAT_CORTE_SOLO`) |
 | `js/surfaceShaders.js` | Ativo | Shaders world-space de rocha (`MAT_PEDRA`), asfalto (`MAT_ASFALTO`), calçada (`MAT_CALCADA`) e trilha (`MAT_CAMINHO`) |

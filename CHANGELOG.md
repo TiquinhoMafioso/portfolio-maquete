@@ -1,5 +1,10 @@
 # Changelog
 
+## V12 — 2026-12-07
+- Criado `js/archMaterials.js` com texturas PBR procedurais 1024×1024 seamless (`map` em `SRGBColorSpace`, `roughnessMap` acetinado `0.30–0.42` e `normalMap` via Sobel com `anisotropy` máximo da GPU) para `MAT_MADEIRA_RIPADO` e alias `MAT_LAMINADO` (réguas em *running bond*, paleta mel/âmbar/castanho médio, veios orgânicos e juntas escuras biseladas).
+- Implementada projeção métrica triplanar em coordenadas reais do mundo (`applyMetricWorldUVs`, calibrada por `activeModelScale`) para faces verticais e horizontais do SketchUp sem UV, com `castShadow`/`receiveShadow` e descarte completo em `onModelDisposed()` na troca de projeto (`js/materials.js`, `app.js`).
+- Atualizada a documentação de `MAT_MADEIRA_RIPADO` / `MAT_LAMINADO` em `LISTA_MATERIAIS_SKETCHUP.txt` e o mapa de módulos em `GEMINI.md`.
+
 ## V11 — 2026-12-07
 - Concluído o Passo 6 da modularização: extraída a interface pública (`js/ui.js`), o carregador estático/GLB com `Box3` e `disposeObject3D()` (`js/projectLoader.js`) e o controle de modos/qualidade (`js/sceneController.js`), além dos módulos remanescentes (`js/textures.js`, `js/organicTextures.js`, `js/wildlife.js`, `js/siteHydrology.js`, `js/treeSoilAnalysis.js`, `js/pathAnalysis.js`, `js/pathBorderScatter.js`, `js/shorelineGeometry.js`, `js/shorelineScatter.js`, `js/canopyScatter.js`, `js/semanticProcessor.js`, todos ≤ 700 linhas).
 - Reduzido `app.js` de 6.849 para 648 linhas como orquestrador central puro (cena/câmera/renderer/controles, conexão dos módulos em `js/`, `animate()` e `init();` intacto) e garantida leitura estática de `models.json` + `Projetos/<pasta>/projeto.json` no modo público sem depender de endpoints do `server.ps1`.

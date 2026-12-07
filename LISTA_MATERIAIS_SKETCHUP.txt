@@ -2,7 +2,7 @@
 LISTA DE MATERIAIS E PREFIXOS — SKETCHUP -> THREE.JS (PORTFÓLIO 3D)
 ================================================================================
 Arquivo sincronizado automaticamente com app.js (conforme regra em GEMINI.md).
-Última atualização: 06/12/2026
+Última atualização: 07/12/2026
 
 Observação sobre nomenclatura no SketchUp:
 - Materiais semânticos: o app.js reconhece o nome exato (ex.: MAT_GRAMA) ou
@@ -538,6 +538,38 @@ Observação sobre nomenclatura no SketchUp:
     assumem whiteModelMaterial, e os pedestres/animais assumem acabamento neutro
     equivalente a whiteScaleMaterial (#c9c6bf), com limpeza completa de
     geometrias, instâncias e materiais em disposeObject3D().
+
+[Material semântico / Alias] MAT_MADEIRA_RIPADO / MAT_LAMINADO
+- Nome exato / alias: Material MAT_MADEIRA_RIPADO ou alias MAT_LAMINADO
+  (aceita sufixos como MAT_MADEIRA_RIPADO_01 ou MAT_LAMINADO_Piso; módulo ES
+  nativo js/archMaterials.js).
+- Onde aplicar no SketchUp: Pisos de madeira/laminado (faces horizontais),
+  forros de madeira, painéis ripados, revestimentos de parede e brises
+  verticais (mesmo em faces exportadas sem coordenadas UV).
+- Efeito gerado no Three.js:
+  * Substitui o acabamento liso por um MeshStandardMaterial PBR procedural com
+    3 CanvasTextures 1024x1024 seamless (RepeatWrapping e anisotropy máximo da
+    GPU): difuso (map em SRGBColorSpace), rugosidade (roughnessMap linear) e
+    relevo em espaço tangente (normalMap via filtro Sobel sobre o heightfield
+    das réguas).
+  * Desenho em tábuas/réguas longitudinais em amarração desencontrada (running
+    bond com 8 réguas de ~16 cm de largura por 1,28 m de comprimento e juntas
+    de topo alternadas), com vincos e juntas escuras bem marcados tanto no
+    albedo quanto no normalMap (bisel em V) e micro-desnível sutil entre tábuas.
+  * Paleta quente em tons de madeira mel, âmbar, caramelo e castanho médio com
+    variação de matiz/luminosidade entre réguas e veios longitudinais suaves e
+    orgânicos (arcos catedral + fibras sutis e escurecimento discreto nos topos).
+  * Verniz acetinado semi-fosco: roughness base entre 0.30 e 0.42 no
+    roughnessMap (variando sutilmente entre tábuas e fibras) e 0.86–0.92 nas
+    juntas rebaixadas, refletindo suavemente a luz solar e interna.
+  * Projeção métrica triplanar em coordenadas reais do mundo
+    (applyMetricWorldUVs calibrada por activeModelScale): converte a malha para
+    UVs reais em metros por face (sem esticar cantos de 90°), orientando ripas
+    na vertical em paredes/brises e tábuas contínuas na horizontal em pisos.
+  * Sombras completas (castShadow = true, receiveShadow = true), compatível com
+    Maquete Branca (whiteModelMaterial) e descarte integral das texturas e do
+    material em archMaterials.onModelDisposed() / disposeObject3D() ao trocar
+    de projeto.
 
 [Prefixo de tráfego (override opcional)] ROTA_CARRO_
 - Nome exato / prefixo: Grupo, Componente, malha guia (fita/faixa/tubo) ou
