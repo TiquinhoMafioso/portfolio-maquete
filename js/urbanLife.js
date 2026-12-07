@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { scaleCountByQuality } from './quality.js';
+import { appState } from './state.js';
 
 // ============================================================================
 // Urban Life Module: Organic Route Extraction, Cars, Pedestrians, Pets & Park
@@ -258,23 +259,49 @@ const ANIMAL_DOG_COATS = [
  * - Park leisure figures on MAT_GRAMA_PARQUE (via scaleFiguresSystem)
  * - Trail & sidewalk animals
  */
+/**
+ * Cria o sistema unificado de vida urbana (rotas orgânicas, tráfego, pedestres, pets e parque).
+ * Todas as dependências são recebidas explicitamente (com fallback seguro para `sceneContext` / `appState.context`).
+ *
+ * @param {Object} [deps]
+ * @param {import('./state.js').SceneContext} [deps.sceneContext]
+ * @param {import('three').Scene | null} [deps.scene]
+ * @param {() => import('three').Camera | null} [deps.getCamera]
+ * @param {import('./state.js').SharedAnimUniforms | null} [deps.sharedAnimUniforms]
+ * @param {Object | null} [deps.scaleFiguresSystem]
+ * @param {() => { entityCountMult?: number }} [deps.getQualityPreset]
+ * @param {() => { box: import('three').Box3, radius: number }} [deps.getModelBounds]
+ * @param {() => Partial<import('./state.js').ProjectConfig>} [deps.getProjectConfig]
+ * @param {() => boolean} [deps.isClayMode]
+ * @param {() => boolean} [deps.isTrafficEnabled]
+ * @param {() => number} [deps.getTrafficLightsFactor]
+ * @param {((zones: Array<Object>) => void) | null} [deps.onParkClearZonesChanged]
+ * @param {((tex: import('three').Texture) => import('three').Texture) | null} [deps.registerSharedTexture]
+ * @param {((mat: import('three').Material) => boolean) | null} [deps.isSharedMaterial]
+ * @param {(x: number, y: number) => number} [deps.seededNoise2D]
+ */
 export function createUrbanLifeSystem({
+  sceneContext = appState.context,
   scene = null,
-  getCamera = () => null,
+  getCamera = () => (sceneContext || appState.context)?.camera || null,
   sharedAnimUniforms = null,
   scaleFiguresSystem = null,
   getQualityPreset = () => ({ entityCountMult: 1.0 }),
   getModelBounds = () => ({ box: _fallbackEmptyBox, radius: 6 }),
-  getProjectConfig = () => ({}),
+  getProjectConfig = () => (sceneContext || appState.context)?.activeProjectConfig || {},
   isClayMode = () => false,
   isTrafficEnabled = () => true,
   getTrafficLightsFactor = () => 0,
   onParkClearZonesChanged = null,
   registerSharedTexture = null,
+  isSharedMaterial = null,
   seededNoise2D = defaultSeededNoise2D,
 } = {}) {
-  void scene;
-  void sharedAnimUniforms;
+  const activeContext = sceneContext || appState.context;
+  const resolvedScene = scene || activeContext?.scene || null;
+  const resolvedUniforms = sharedAnimUniforms || activeContext?.sharedAnimUniforms || null;
+  void resolvedScene;
+  void resolvedUniforms;
 
   const headlightHaloTexture = createHeadlightHaloTexture(registerSharedTexture);
 
@@ -2849,11 +2876,66 @@ export function createUrbanLifeSystem({
     }
   }
 
+  function disposeUrbanGroup(group) {
+    if (!group) return;
+    if (group.parent) {
+      group.parent.remove(group);
+    }
+
+    const disposedGeometries = new Set();
+    const disposedMaterials = new Set();
+
+    const disposeMat = (mat) => {
+      if (!mat || disposedMaterials.has(mat)) return;
+      if (isSharedMaterial && isSharedMaterial(mat)) return;
+      disposedMaterials.add(mat);
+      if (typeof mat.dispose === 'function') {
+        mat.dispose();
+      }
+    };
+
+    group.traverse((child) => {
+      if (!child.isMesh && !child.isPoints && !child.isSprite && !child.isLine) return;
+
+      if (!child.isSprite && child.geometry && !disposedGeometries.has(child.geometry)) {
+        disposedGeometries.add(child.geometry);
+        if (typeof child.geometry.dispose === 'function') {
+          child.geometry.dispose();
+        }
+      }
+
+      const original = child.userData?.originalMaterial;
+      if (original) {
+        const origList = Array.isArray(original) ? original : [original];
+        for (let i = 0; i < origList.length; i += 1) disposeMat(origList[i]);
+      }
+
+      if (child.material) {
+        const currList = Array.isArray(child.material) ? child.material : [child.material];
+        for (let i = 0; i < currList.length; i += 1) disposeMat(currList[i]);
+      }
+
+      if (child.userData?.clayMaterial) {
+        disposeMat(child.userData.clayMaterial);
+      }
+    });
+  }
+
   function onModelDisposed() {
+    disposeUrbanGroup(trafficSystem?.group);
+    disposeUrbanGroup(pedestrianSystem?.group);
+    disposeUrbanGroup(parkSystem?.group);
+    disposeUrbanGroup(animalSystem?.group);
+
+    const hadPark = Boolean(parkSystem);
     trafficSystem = null;
     pedestrianSystem = null;
     parkSystem = null;
     animalSystem = null;
+
+    if (hadPark && onParkClearZonesChanged) {
+      onParkClearZonesChanged([]);
+    }
   }
 
   function dispose() {

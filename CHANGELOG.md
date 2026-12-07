@@ -1,5 +1,10 @@
 # Changelog
 
+## V06 — 2026-12-07
+- Auditada a extração de `js/urbanLife.js` (já movida na `V04`, sem resquícios de rotas/tráfego/pedestres/pets/parque em `app.js`) e conectada ao contrato compartilhado de `js/state.js` (`SceneContext`, `appState`, `setSceneContext`).
+- Implementado `disposeUrbanGroup()` em `js/urbanLife.js` para remoção do grafo e liberação dedup de geometrias e materiais próprios de tráfego, pedestres, parque e animais (preservando texturas compartilhadas) e limpeza de `parkClearZones`.
+- Adicionada chamada `urbanLifeSystem.onModelDisposed()` em `disposeObject3D()` no `app.js` para evitar referências pendentes na troca de projeto, mantendo `init();` intacto e MIME UTF-8 confirmado em `server.ps1`.
+
 ## V05 — 2026-12-07
 - Criado `.gitignore` na raiz ignorando `Versões/`, `Exemplos/`, `*.backup.js`, `.DS_Store` e `Thumbs.db` enquanto preserva todos os ativos e módulos principais versionados.
 - Criado módulo `js/state.js` com contratos JSDoc (`FichaTecnica`, `CameraViewPreset`, `ProjectConfig`, `SceneContext`), `appState` com valores padrão seguros e helpers `setSceneContext()` / `resetDynamicState()`.

@@ -54,6 +54,7 @@ import {
   computePrincipalAxisXZ,
   createUrbanLifeSystem,
 } from './js/urbanLife.js';
+import { appState, setSceneContext } from './js/state.js';
 
 const MODELS_FOLDER = 'Projetos';
 const TARGET_MODEL_SIZE = 10;
@@ -2074,8 +2075,20 @@ const lightingSystem = createLightingSystem({
   getModelRadius: () => modelRadius,
 });
 
+// Sync shared SceneContext (js/state.js) for modular systems
+appState.isDevMode = IS_DEV_MODE;
+setSceneContext({
+  scene,
+  camera,
+  renderer,
+  sharedAnimUniforms,
+  activeProjectConfig,
+  qualityTier: initialQualityPreset.id,
+});
+
 // Urban Life System (organic routes, cars, pedestrians, pets & park leisure — js/urbanLife.js)
 const urbanLifeSystem = createUrbanLifeSystem({
+  sceneContext: appState.context,
   scene,
   getCamera: () => camera,
   sharedAnimUniforms,
@@ -2088,6 +2101,7 @@ const urbanLifeSystem = createUrbanLifeSystem({
   getTrafficLightsFactor: () => currentTrafficLightsFactor,
   onParkClearZonesChanged: (zones) => grassSystem.setParkClearZones(zones),
   registerSharedTexture,
+  isSharedMaterial: (mat) => SHARED_MATERIALS.has(mat),
   seededNoise2D,
 });
 
@@ -2844,6 +2858,7 @@ controls.panSpeed = 0.72;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.minPolarAngle = 0.05;
 controls.target.set(0, 1.5, 0);
+setSceneContext({ controls });
 
 const cameraViewManager = createCameraViewManager({
   camera,
@@ -9693,6 +9708,11 @@ function disposeObject3D(root) {
     waterSystem.resetRipples();
     contourSystem.resetModelMetrics();
     lightingSystem.onModelDisposed();
+    urbanLifeSystem.onModelDisposed();
+    activeDynamicState.trafficSystem = null;
+    activeDynamicState.pedestrianSystem = null;
+    activeDynamicState.parkSystem = null;
+    activeDynamicState.animalSystem = null;
     if (activeDynamicState.cloudSystem?.dispose) {
       activeDynamicState.cloudSystem.dispose();
       activeDynamicState.cloudSystem = null;
