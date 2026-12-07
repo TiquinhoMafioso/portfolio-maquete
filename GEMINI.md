@@ -1,91 +1,53 @@
-# Regras Permanentes do Projeto — Portfólio de Arquitetura 3D
+# Manual de Engenharia para Agentes — Portfólio de Arquitetura 3D
 
-## Economia de contexto e tokens
+Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundler/build step), hospedável estaticamente ou via `server.ps1`. O arquivo `app.js` atua como orquestrador legado em migração gradual para módulos isolados em `js/`.
 
-1. **Ignorar pastas pesadas e histórico**:
-   - **Nunca** leia, liste ou faça buscas de texto dentro de `Versões/`, `Exemplos/` ou arquivos `.glb` dentro de `Projetos/`, a menos que o usuário peça explicitamente.
-2. **Leitura cirúrgica de código**:
-   - Sempre priorize ler apenas o(s) módulo(s) específico(s) em `js/` relacionado(s) à tarefa.
-   - Para `app.js`, leia apenas os trechos estritamente necessários via busca pontual (por símbolo, termo ou intervalo de linhas) — **nunca leia o arquivo inteiro**.
+## Mapa de Módulos (`js/`)
 
-## Sincronização obrigatória de materiais com o SketchUp
+| Módulo | Status | Responsabilidade Única |
+| --- | --- | --- |
+| `js/state.js` | Ativo | Contratos JSDoc (`FichaTecnica`, `CameraViewPreset`, `ProjectConfig`, `SceneContext`), `appState` e `resetDynamicState()` |
+| `js/quality.js` | Ativo | Presets gráficos (`low`/`medium`/`high`), detecção automática de GPU e persistência em `localStorage` |
+| `js/views.js` | Ativo | Vistas de câmera personalizadas e padrão, normalização e transições suaves com easing cúbico |
+| `js/audio.js` | Ativo | Paisagem sonora espacial Web Audio (`AudioEngine`) e amostragem de âncoras 3D |
+| `js/clouds.js` | Ativo | Nuvens 3D volumétricas por raymarching (Beer-Lambert) e ciclo de vida |
+| `js/contours.js` | Ativo | Curvas de nível topográficas em escala real (`fwidth`) e injeção em materiais |
+| `js/grass.js` | Ativo | Grama instanciada (`MAT_GRAMA`/`MAT_GRAMA_PARQUE`), SSS solar, flores, vagalumes e achatamento |
+| `js/lighting.js` | Ativo | Iluminação noturna (`MAT_LUZ_*`/`LUZ_`), clusterização 3D, halos ópticos, `PointLight`s e clareza de vidro |
+| `js/scaleFigures.js` | Ativo | Escalas humanas, tutores/cães, gatos, ciclistas e lazer em parque (croqui/nanquim, billboarding Y) |
+| `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
+| `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |
+| `js/textures.js` | Planejado | Geradores procedurais de texturas Canvas 2D (albedo/bump/roughness arquitetônicos e geológicos) |
+| `js/materials.js` | Planejado | Mapeamento semântico SketchUp → Three.js (`MAT_*`, copas procedurais, Maquete Branca e corte de solo) |
+| `js/solar.js` | Planejado | Carta Solar Real (NOAA/Spencer), arco 3D, ciclo 24h, clima/neblina, drag Sol↔Lua e `NORTE_` |
+| `js/wildlife.js` | Planejado | Fauna aérea e partículas atmosféricas (pássaros, borboletas e fumaça) |
+| `js/loader.js` | Planejado | Descoberta (`/api/models`/`models.json`), carregamento `.glb`, enquadramento e `disposeObject3D` |
+| `js/devPanel.js` | Planejado | Painel de curadoria `?dev=1`, persistência de `projeto.json` e bindings de UI |
 
-**Só atualize `LISTA_MATERIAIS_SKETCHUP.txt` quando algum material ou prefixo realmente for criado, renomeado, alterado ou removido** (não leia nem edite esse arquivo em tarefas que não afetam materiais/prefixos).
+## Regras de Ouro para Agentes
 
-Quando qualquer **material semântico**, **prefixo de objeto/malha**, **regra automática de substituição de material** ou **textura procedural** for **criado, renomeado, alterado ou removido** em `app.js` ou nos módulos `js/` (por exemplo: `MAT_GRAMA`, `MAT_AGUA`, `MAT_CORTE_SOLO`, `NORTE_`, prefixos de vegetação/mobiliário, shaders ou texturas geradas via Canvas/procedural):
+1. **Teto de 700 linhas por módulo — zero novos sistemas no `app.js`**
+   - Todo novo sistema ou refatoração deve ir para um módulo dedicado em `js/` com no máximo **700 linhas** (divida responsabilidades se ultrapassar).
+   - Receba dependências explicitamente por parâmetro (`SceneContext`, callbacks ou `appState`); nunca dependa de globais implícitos do `app.js`.
+   - Ao consultar `app.js`, faça leitura cirúrgica por símbolo ou intervalo curto — **nunca leia `app.js` inteiro**.
 
-1. **Atualize automaticamente** o arquivo `LISTA_MATERIAIS_SKETCHUP.txt` na raiz do projeto na mesma alteração (sem precisar que o usuário peça novamente).
-2. Mantenha o arquivo fiel ao que realmente existe em `app.js`:
-   - Ao **criar**, adicione uma entrada completa na seção apropriada.
-   - Ao **alterar** (nome, cor, rugosidade, opacidade, comportamento em Maquete Branca, sombras ou textura procedural), atualize a descrição correspondente.
-   - Ao **remover**, exclua a entrada correspondente de `LISTA_MATERIAIS_SKETCHUP.txt`.
-3. Cada item listado em `LISTA_MATERIAIS_SKETCHUP.txt` deve conter obrigatoriamente:
-   - **Nome exato do material / prefixo** (exatamente como o `app.js` reconhece, respeitando maiúsculas/minúsculas e sublinhados).
-   - **Onde aplicar no SketchUp** (em quais superfícies, materiais, grupos ou componentes aplicar antes de exportar para `.glb`).
-   - **Efeito gerado no Three.js** (tipo de material/textura procedural aplicada, principais características visuais/físicas e comportamento no modo Maquete Branca, se aplicável).
+2. **Proibição de leitura em pastas pesadas e binários**
+   - **Nunca** leia, liste ou faça buscas dentro de `Versões/`, `Exemplos/` ou arquivos `.glb` em `Projetos/`, a menos que o usuário peça explicitamente.
 
-## Convenção do marcador de Norte (`NORTE_`)
+3. **Ciclo de vida e limpeza de memória (`dispose`) obrigatórios**
+   - Toda geometria, material, textura, luz, render target ou nó Web Audio criado em um módulo deve ser rastreado e liberado em `dispose()` / `onModelDisposed()` na troca de projeto ou desmontagem.
+   - Nunca descarte materiais ou texturas compartilhados/reutilizáveis pertencentes ao núcleo.
 
-- Todo projeto `.glb` que exigir orientação solar real precisa pode conter um Grupo ou Componente no SketchUp com o prefixo `NORTE_` (ex.: `NORTE_Projeto` rotacionado no sentido do Norte Verdadeiro, ou `NORTE_45` com o ângulo explícito em graus).
-- Ao carregar o modelo, `app.js` reconhece automaticamente o objeto `NORTE_`, calibra o ângulo do Norte no modo **Carta Solar Real** (0° a 360°), oculta a geometria auxiliar do marcador na cena e registra o valor detectado no console.
-- Qualquer alteração nessa convenção de leitura de orientação solar também deve ser refletida em `LISTA_MATERIAIS_SKETCHUP.txt`.
+4. **Compatibilidade 100% estática + `server.ps1`**
+   - Use apenas **ES Modules nativos** (`import`/`export` com caminhos relativos `./js/<modulo>.js` e `importmap` em `index.html`), sem exigir npm, Node ou bundler em runtime.
+   - Preserve a compatibilidade com `server.ps1` servindo `/js/*.js` com `Content-Type: application/javascript; charset=utf-8`, leitura de `Projetos/<pasta>/projeto.json` e geração do índice estático `models.json`.
 
-## Estrutura de pastas dos projetos (`Projetos/`)
+5. **Versionamento enxuto e validação cirúrgica**
+   - Ao alterar código ou configuração (`app.js`, `js/*.js`, `index.html`, `styles.css`, `server.ps1`), adicione um bloco curto (**máximo 5 linhas**) no topo de `CHANGELOG.md` com data, versão sequencial (`VXX`) e resumo objetivo. **Não crie nem edite `Versões/VXX.txt`.**
+   - Antes de responder, valide com `node --check <arquivo>` **apenas os arquivos JS efetivamente modificados** (sem scripts longos de AST) e só conclua com código de saída `0`.
 
-Cada maquete do portfólio deve ficar isolada em sua própria subpasta numerada dentro de `Projetos/` na raiz do projeto:
+## Convenções do Projeto
 
-```text
-Projetos/
-├── 01-casa-modular/
-│   ├── Casa modular.glb
-│   └── projeto.json
-├── 02-praca/
-│   ├── Praça.glb
-│   └── projeto.json
-└── 03-plano-teste/
-    ├── Plano teste.glb
-    └── projeto.json
-```
-
-- Cada subpasta `Projetos/<pasta>/` contém o arquivo `.glb` (ou `.gltf`) do projeto e seu arquivo individual `projeto.json` (com `id`, `titulo`, `subtitulo`, `arquivo`, `fichaTecnica` e `config`).
-- `GET /api/models` em `server.ps1` escaneia automaticamente as subpastas de `Projetos/` em ordem alfanumérica, lê o `projeto.json` local (ou gera metadados padrão se ausente) e retorna o caminho relativo completo (`Projetos/<pasta>/<arquivo>`).
-- `POST /api/save-config` salva as configurações do painel `?dev=1` diretamente em `Projetos/<pasta>/projeto.json` e regenera automaticamente o arquivo `models.json` na raiz como índice consolidado para compatibilidade com hospedagem estática.
-- O acesso direto por URL pública utiliza o identificador da pasta/projeto (`/?projeto=<id>`).
-
-## Arquitetura modular em ES Modules nativos (`js/`)
-
-O código JavaScript do visualizador segue modularização gradual usando ES Modules nativos do navegador (sem build step, compatíveis com o `importmap` em `index.html` e servidos por `server.ps1` com `Content-Type: application/javascript; charset=utf-8`):
-
-```text
-Portfólio/
-├── app.js               # Orquestrador principal (cena, materiais, UI e carregamento)
-└── js/
-    ├── audio.js         # Paisagem sonora espacial (AudioEngine, createAudioEngine, sampleWorldAnchorPointsFromMeshes)
-    ├── clouds.js        # Nuvens 3D volumétricas por Raymarching (createCloudSystem, Beer-Lambert, dispose)
-    ├── contours.js      # Curvas de nível topográficas em escala real (createContourSystem, fwidth, attachContoursToMaterial)
-    ├── grass.js         # Grama instanciada pictórica MAT_GRAMA/MAT_GRAMA_PARQUE, tufos curvados 3 segmentos, SSS solar, flores, vagalumes e achatamento sob piqueniques (createGrassSystem)
-    ├── lighting.js      # Iluminação noturna arquitetônica MAT_LUZ_QUENTE/MAT_LUZ_FRIA/LUZ_, clusterização 3D, halos ópticos, PointLights calibradas e clareza noturna de MAT_VIDRO (createLightingSystem)
-    ├── scaleFigures.js  # Escalas humanas, grupos, tutores c/ cão, gatos, ciclistas e lazer em parque (MAT_GRAMA_PARQUE) em croqui/nanquim com billboarding Y (createScaleFiguresSystem)
-    ├── views.js         # Vistas de câmera personalizadas e padrão (createCameraViewManager, normalizeCustomViews, easing cúbico)
-    └── water.js         # Água cristalina MAT_AGUA, corte de diorama (menisco/god rays/bolhas), ripples e splash (createWaterSystem)
-```
-
-- **Novos sistemas isolados** (ou novas etapas de extração do `app.js`, como tráfego, pedestres/animais, vegetação, shaders de água ou controle solar) devem ser criados em módulos dedicados dentro de `js/` e importados por caminho relativo (`./js/<modulo>.js`).
-- Cada módulo em `js/` deve receber suas dependências explicitamente por parâmetro (ex.: `modelRoot`, `sharedAnimUniforms`, callbacks `getModelBounds`/`getFog`), sem depender de variáveis globais implícitas do `app.js`, e expor método de limpeza (`dispose()` / `onModelDisposed()`) quando gerenciar recursos de GPU ou Web Audio.
-
-## Versionamento enxuto (`CHANGELOG.md`)
-
-Em vez de gerar arquivos completos em `Versões/VXX.txt`, o histórico de alterações fica centralizado em um único arquivo `CHANGELOG.md` na raiz do projeto:
-
-1. Ao concluir uma tarefa que altere código ou configuração do projeto (ex.: `app.js`, `js/*.js`, `index.html`, `styles.css`, `server.ps1`), **adicione apenas um bloco curto (máximo 5 linhas) no topo de `CHANGELOG.md`** com:
-   - Data, versão sequencial (ex.: `VXX`) e um resumo objetivo do que mudou.
-2. **Não crie, leia ou atualize arquivos `Versões/VXX.txt`** a cada alteração (somente se o usuário pedir explicitamente).
-3. Só atualize `LISTA_MATERIAIS_SKETCHUP.txt` quando algum material ou prefixo realmente for criado, renomeado, alterado ou removido.
-
-## Validação rápida de sintaxe JS
-
-Antes de finalizar qualquer tarefa que altere `app.js` ou módulos em `js/`:
-
-1. Valide **apenas os arquivos JS efetivamente modificados** usando `node --check <arquivo>`.
-2. **Evite scripts longos de AST** e não revalide arquivos que não foram alterados na tarefa.
-3. Só entregue a resposta final após `node --check` retornar código de saída `0` para todos os arquivos JS modificados.
+- **Estrutura `Projetos/`:** cada maquete fica isolada em `Projetos/<pasta>/` contendo seu `.glb`/`.gltf` e `projeto.json` (`id`, `titulo`, `subtitulo`, `arquivo`, `fichaTecnica`, `config`), acessível por URL pública `/?projeto=<id>`.
+- **Orientação Solar (`NORTE_`):** objetos SketchUp com prefixo `NORTE_` (ex.: `NORTE_Projeto` ou `NORTE_45`) calibram o Norte Verdadeiro (0°–360°) na Carta Solar Real e são ocultados na cena.
+- **Sincronização de `LISTA_MATERIAIS_SKETCHUP.txt`:** **só leia ou atualize este arquivo** quando um material semântico (`MAT_*`), prefixo (`NORTE_`, `LUZ_`, `ROTA_*`), regra de substituição ou textura procedural for criado, renomeado, alterado ou removido. Quando ocorrer, mantenha: **nome exato**, **onde aplicar no SketchUp** e **efeito no Three.js**.

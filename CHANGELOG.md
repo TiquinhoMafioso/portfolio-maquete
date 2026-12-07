@@ -1,5 +1,10 @@
 # Changelog
 
+## V05 — 2026-12-07
+- Criado `.gitignore` na raiz ignorando `Versões/`, `Exemplos/`, `*.backup.js`, `.DS_Store` e `Thumbs.db` enquanto preserva todos os ativos e módulos principais versionados.
+- Criado módulo `js/state.js` com contratos JSDoc (`FichaTecnica`, `CameraViewPreset`, `ProjectConfig`, `SceneContext`), `appState` com valores padrão seguros e helpers `setSceneContext()` / `resetDynamicState()`.
+- Reescrito `GEMINI.md` como manual enxuto de engenharia para agentes (mapa completo de módulos ativos e planejados em `js/` + 5 Regras de Ouro com teto de 700 linhas por módulo).
+
 ## V04 — 2026-12-06
 - Extraído o sistema completo de rotas automáticas (`MAT_ASFALTO`, `MAT_CALCADA`, `MAT_CAMINHO`, `ROTA_CARRO_`, `ROTA_PEDESTRE_`), tráfego de carros, pedestres/ciclistas/gatos, animais e orquestração de parque (`MAT_GRAMA_PARQUE`) de `app.js` para o novo módulo ES `js/urbanLife.js`.
 - Integrado `createUrbanLifeSystem` com injeção explícita de dependências em `app.js`, preservando integralmente `?dev=1`, atalho `T`, qualidade gráfica (`js/quality.js`), áudio, Maquete Branca e `disposeObject3D()`.
