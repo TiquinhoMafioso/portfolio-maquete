@@ -18,7 +18,11 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
 | `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |
 | `js/textures.js` | Planejado | Geradores procedurais de texturas Canvas 2D (albedo/bump/roughness arquitetônicos e geológicos) |
-| `js/materials.js` | Planejado | Mapeamento semântico SketchUp → Three.js (`MAT_*`, copas procedurais, Maquete Branca e corte de solo) |
+| `js/materials.js` | Ativo | Fachada do mapeamento semântico SketchUp → Three.js (`MAT_*`, prefixos, corte de solo, `dispose`) |
+| `js/clayMaterials.js` | Ativo | Materiais base compartilhados e modo Maquete Branca dormente (`ENABLE_WHITE_MODEL = false`) |
+| `js/groundShaders.js` | Ativo | Helpers GLSL triplanares, solo contínuo (`MAT_GRAMA`/`MAT_TERRENO`) e corte geológico (`MAT_CORTE_SOLO`) |
+| `js/surfaceShaders.js` | Ativo | Shaders world-space de rocha (`MAT_PEDRA`), asfalto (`MAT_ASFALTO`), calçada (`MAT_CALCADA`) e trilha (`MAT_CAMINHO`) |
+| `js/vegetationShaders.js` | Ativo | Shader de vento (`attachWindShader`), cascas (`MAT_TRONCO*`) e folhagens procedurais (`MAT_COPA*`) |
 | `js/solar.js` | Planejado | Carta Solar Real (NOAA/Spencer), arco 3D, ciclo 24h, clima/neblina, drag Sol↔Lua e `NORTE_` |
 | `js/wildlife.js` | Planejado | Fauna aérea e partículas atmosféricas (pássaros, borboletas e fumaça) |
 | `js/loader.js` | Planejado | Descoberta (`/api/models`/`models.json`), carregamento `.glb`, enquadramento e `disposeObject3D` |

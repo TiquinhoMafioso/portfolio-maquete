@@ -1,5 +1,10 @@
 # Changelog
 
+## V07 — 2026-12-07
+- Extraído o mapeamento semântico (`MAT_*` e prefixos), os shaders de terreno/pavimentos/vegetação/corte geológico (`MAT_CORTE_SOLO`) e os materiais dormentes de Maquete Branca (`ENABLE_WHITE_MODEL = false`) de `app.js` para `js/materials.js` e submódulos coesos (`js/clayMaterials.js`, `js/groundShaders.js`, `js/surfaceShaders.js`, `js/vegetationShaders.js`, todos ≤ 700 linhas).
+- Conectado `createMaterialSystem` em `app.js` com injeção explícita de dependências (`sharedAnimUniforms`, `contourSystem`, `waterSystem`, texturas e rastreamento/limpeza determinística em `disposeMaterialSafe`/`onModelDisposed`), reduzindo `app.js` de 11.126 para 9.070 linhas (339,4 KB) com `init();` intacto.
+- Confirmado serviço MIME `application/javascript; charset=utf-8` em `server.ps1` para `/js/materials.js` e submódulos, preservando 100% do acabamento visual, curvas de nível (`C`) e corte geológico (`?dev=1`).
+
 ## V06 — 2026-12-07
 - Auditada a extração de `js/urbanLife.js` (já movida na `V04`, sem resquícios de rotas/tráfego/pedestres/pets/parque em `app.js`) e conectada ao contrato compartilhado de `js/state.js` (`SceneContext`, `appState`, `setSceneContext`).
 - Implementado `disposeUrbanGroup()` em `js/urbanLife.js` para remoção do grafo e liberação dedup de geometrias e materiais próprios de tráfego, pedestres, parque e animais (preservando texturas compartilhadas) e limpeza de `parkClearZones`.

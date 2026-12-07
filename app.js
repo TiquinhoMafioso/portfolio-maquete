@@ -12,7 +12,6 @@ import { createAudioEngine, sampleWorldAnchorPointsFromMeshes } from './js/audio
 import { createCloudSystem } from './js/clouds.js';
 import {
   MAX_WATER_RIPPLES,
-  annotateWaterCutBorderAttribute,
   buildWaterBankField,
   createWaterSystem,
 } from './js/water.js';
@@ -55,10 +54,17 @@ import {
   createUrbanLifeSystem,
 } from './js/urbanLife.js';
 import { appState, setSceneContext } from './js/state.js';
+import {
+  ENABLE_WHITE_MODEL,
+  applyOrganicRockDeformation,
+  createMaterialSystem,
+  detectSemanticTag,
+  extractGroundPalette,
+  isTransparentGlassMesh,
+} from './js/materials.js';
 
 const MODELS_FOLDER = 'Projetos';
 const TARGET_MODEL_SIZE = 10;
-const ENABLE_WHITE_MODEL = false; // Flag para reativação futura do modo Maquete Branca
 
 const URL_PARAMS = new URLSearchParams(window.location.search);
 const IS_DEV_MODE = URL_PARAMS.get('dev') === '1';
@@ -1718,260 +1724,9 @@ emptyTreeBaseTexture.wrapT = THREE.ClampToEdgeWrapping;
 emptyTreeBaseTexture.generateMipmaps = false;
 emptyTreeBaseTexture.needsUpdate = true;
 
-const whiteModelMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xedeae2,
-    roughness: 0.9,
-    metalness: 0.0,
-    envMapIntensity: 0.28,
-  })
-);
-
-const whiteGlassMaterial = registerSharedMaterial(
-  new THREE.MeshPhysicalMaterial({
-    color: 0xdce3ec,
-    roughness: 0.22,
-    metalness: 0.0,
-    transparent: true,
-    opacity: 0.36,
-    depthWrite: false,
-  })
-);
-
-const whiteScaleMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xc9c6bf,
-    roughness: 0.76,
-    metalness: 0.02,
-    envMapIntensity: 0.25,
-  })
-);
-
-const whiteFoliageMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: foliageClusterTexture,
-    alphaTest: 0.45,
-    roughness: 0.9,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.32,
-  })
-);
-whiteFoliageMaterial.onBeforeCompile = (shader) => {
-  shader.uniforms.uTime = sharedAnimUniforms.uTime;
-  shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      '#include <common>',
-      `#include <common>
-      attribute vec3 aCanopyNormal;
-      uniform float uTime;
-      uniform float uWindStrength;`
-    )
-    .replace(
-      '#include <defaultnormal_vertex>',
-      `#include <defaultnormal_vertex>
-      transformedNormal = normalize( mat3( viewMatrix ) * aCanopyNormal );`
-    )
-    .replace(
-      '#include <project_vertex>',
-      `vec4 wLeafC = vec4( transformed, 1.0 );
-      #ifdef USE_INSTANCING
-        vec4 instOrgC = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-        wLeafC = modelMatrix * instanceMatrix * wLeafC;
-      #else
-        vec4 instOrgC = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-        wLeafC = modelMatrix * wLeafC;
-      #endif
-      float pLeafC = instOrgC.x * 2.1 + instOrgC.y * 1.7 + instOrgC.z * 2.3;
-      float swayC = sin( uTime * ( 1.35 + uWindStrength * 0.85 ) + pLeafC )
-                  + 0.35 * sin( uTime * ( 3.4 + uWindStrength * 1.4 ) + pLeafC * 2.9 + transformed.x * 6.0 );
-      float ampC = ( 0.006 + uWindStrength * 0.02 ) * ( 0.45 + length( transformed ) );
-      wLeafC.x += swayC * ampC;
-      wLeafC.z += cos( uTime * ( 1.15 + uWindStrength * 0.7 ) + pLeafC * 1.3 ) * ampC * 0.65;
-      wLeafC.y += sin( uTime * ( 2.6 + uWindStrength ) + pLeafC * 1.9 ) * ampC * 0.25;
-      vec4 mvPosition = viewMatrix * wLeafC;
-      gl_Position = projectionMatrix * mvPosition;`
-    );
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <normal_fragment_begin>',
-    `#include <normal_fragment_begin>
-    normal = normalize( vNormal );`
-  );
-};
-whiteFoliageMaterial.customProgramCacheKey = () => 'clay-foliage-wind-v2';
-
-const whitePineFoliageMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: pineFrondTexture,
-    alphaTest: 0.45,
-    roughness: 0.9,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.32,
-  })
-);
-whitePineFoliageMaterial.onBeforeCompile = (shader) => {
-  shader.uniforms.uTime = sharedAnimUniforms.uTime;
-  shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
-  shader.vertexShader = shader.vertexShader
-    .replace(
-      '#include <common>',
-      `#include <common>
-      attribute vec3 aCanopyNormal;
-      uniform float uTime;
-      uniform float uWindStrength;`
-    )
-    .replace(
-      '#include <defaultnormal_vertex>',
-      `#include <defaultnormal_vertex>
-      transformedNormal = normalize( mat3( viewMatrix ) * aCanopyNormal );`
-    )
-    .replace(
-      '#include <project_vertex>',
-      `vec4 wPineC = vec4( transformed, 1.0 );
-      #ifdef USE_INSTANCING
-        vec4 instOrgP = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-        wPineC = modelMatrix * instanceMatrix * wPineC;
-      #else
-        vec4 instOrgP = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-        wPineC = modelMatrix * wPineC;
-      #endif
-      float tipWeightP = clamp( transformed.z, 0.0, 1.1 );
-      float pPineC = instOrgP.x * 1.45 + instOrgP.y * 1.2 + instOrgP.z * 1.55;
-      float swayP = sin( uTime * ( 0.95 + uWindStrength * 0.58 ) + pPineC )
-                  + 0.22 * sin( uTime * ( 2.1 + uWindStrength * 0.9 ) + pPineC * 2.1 );
-      float ampP = ( 0.005 + uWindStrength * 0.017 ) * ( 0.25 + tipWeightP );
-      wPineC.x += swayP * ampP;
-      wPineC.z += cos( uTime * ( 0.82 + uWindStrength * 0.48 ) + pPineC * 1.2 ) * ampP * 0.6;
-      wPineC.y -= abs( swayP ) * ampP * 0.16;
-      vec4 mvPosition = viewMatrix * wPineC;
-      gl_Position = projectionMatrix * mvPosition;`
-    );
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <normal_fragment_begin>',
-    `#include <normal_fragment_begin>
-    normal = normalize( vNormal );`
-  );
-};
-whitePineFoliageMaterial.customProgramCacheKey = () => 'clay-pine-foliage-wind-v1';
-
-const whiteTrunkMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xe4e1d9,
-    roughness: 0.91,
-    metalness: 0.0,
-    envMapIntensity: 0.26,
-  })
-);
-
-const soilCutGeologicalMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    map: soilCutTextures.map,
-    bumpMap: soilCutTextures.bumpMap,
-    bumpScale: 0.036,
-    roughness: 0.93,
-    metalness: 0.0,
-    envMapIntensity: 0.22,
-  })
-);
-
-const soilCutSmoothMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0x3b3d41,
-    roughness: 0.88,
-    metalness: 0.02,
-    envMapIntensity: 0.24,
-  })
-);
-
-const barkMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    map: barkTextures.map,
-    bumpMap: barkTextures.bumpMap,
-    roughnessMap: barkTextures.roughnessMap,
-    bumpScale: 0.028,
-    roughness: 0.93,
-    metalness: 0.0,
-    envMapIntensity: 0.24,
-  })
-);
-
-const pebbleMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0x575652,
-    roughness: 0.34,
-    metalness: 0.04,
-    envMapIntensity: 0.45,
-  })
-);
-
 const contourSystem = createContourSystem();
 
-const whiteGroundMaterial = registerSharedMaterial(
-  contourSystem.attachToMaterial(
-    new THREE.MeshStandardMaterial({
-      color: 0xedeae2,
-      roughness: 0.9,
-      metalness: 0.0,
-      envMapIntensity: 0.28,
-    })
-  )
-);
-
-const whiteAsphaltMaterial = registerSharedMaterial(
-  contourSystem.attachToMaterial(
-    new THREE.MeshStandardMaterial({
-      color: 0xd8d5cd,
-      roughness: 0.91,
-      metalness: 0.0,
-      envMapIntensity: 0.25,
-    })
-  )
-);
-
-const whiteSidewalkMaterial = registerSharedMaterial(
-  contourSystem.attachToMaterial(
-    new THREE.MeshStandardMaterial({
-      color: 0xe8e5dd,
-      roughness: 0.9,
-      metalness: 0.0,
-      envMapIntensity: 0.28,
-    })
-  )
-);
-
-const whitePathMaterial = registerSharedMaterial(
-  contourSystem.attachToMaterial(
-    new THREE.MeshStandardMaterial({
-      color: 0xdedad0,
-      roughness: 0.91,
-      metalness: 0.0,
-      envMapIntensity: 0.26,
-    })
-  )
-);
-
-const whitePathStoneMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.92,
-    metalness: 0.0,
-    envMapIntensity: 0.25,
-  })
-);
-
-const whiteMeadowMaterial = registerSharedMaterial(
-  new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.90,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.25,
-  })
-);
+// Shared/dormant clay & procedural materials are instantiated via createMaterialSystem (js/materials.js)
 
 // ============================================================================
 // Spatial Dynamic Architectural Soundscape Engine (Modularized in js/audio.js)
@@ -2050,10 +1805,34 @@ const waterSystem = createWaterSystem({
   },
 });
 
+// Semantic Material & Ground/Soil-Cut Shaders System (MAT_* — js/materials.js)
+const materialSystem = createMaterialSystem({
+  textures: {
+    rockTextures,
+    terrainTextures,
+    soilCutTextures,
+    barkTextures,
+    lightBarkTextures,
+    asphaltTextures,
+    sidewalkTextures,
+    pathTextures,
+    foliageClusterTexture,
+    pineFrondTexture,
+    emptyHydrologyTexture,
+    emptyTreeBaseTexture,
+  },
+  sharedAnimUniforms,
+  contourSystem,
+  waterSystem,
+  registerSharedMaterial,
+  isSharedMaterial: (mat) => SHARED_MATERIALS.has(mat),
+  isSharedTexture: (tex) => SHARED_TEXTURES.has(tex),
+});
+
 // Painterly Instanced Grass & Wildflowers System (MAT_GRAMA — js/grass.js)
 const grassSystem = createGrassSystem({
   sharedAnimUniforms,
-  whiteMeadowMaterial,
+  whiteMeadowMaterial: materialSystem.shared.whiteMeadowMaterial,
   organicNoise2D,
   getPixelRatio: () => renderer.getPixelRatio(),
   onRegisterGrassObject: (obj) => activeDynamicState.grassObjects.push(obj),
@@ -2950,209 +2729,8 @@ function buildModelUrl(project) {
 }
 
 // ============================================================================
-// Semantic Material & Prefix System (SketchUp -> Three.js)
+// Semantic Material & Prefix System (Modularized in js/materials.js)
 // ============================================================================
-
-function getAncestorNames(node, stopAt) {
-  const names = [];
-  let curr = node;
-  while (curr && curr !== stopAt) {
-    if (curr.name) names.push(curr.name);
-    curr = curr.parent;
-  }
-  return names;
-}
-
-function matchesMaterialTag(matName, tag) {
-  if (!matName) return false;
-  const upper = matName.trim().toUpperCase();
-  return upper === tag || upper.startsWith(`${tag}_`) || upper.startsWith(`${tag}.`) || upper.startsWith(`${tag} `);
-}
-
-function hasObjectPrefix(ancestorNames, prefix) {
-  return ancestorNames.some((n) => n.trim().toUpperCase().startsWith(prefix));
-}
-
-function detectSemanticTag(node, stopAt) {
-  const materials = Array.isArray(node.material) ? node.material : [node.material];
-  const matNames = materials.map((m) => m?.name || '').filter(Boolean);
-  const ancestorNames = getAncestorNames(node, stopAt);
-
-  // Material tags checked in specificity order (more specific tags before base prefixes)
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CORTE_SOLO'))) return 'MAT_CORTE_SOLO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_AGUA'))) return 'MAT_AGUA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ASFALTO'))) return 'MAT_ASFALTO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CALCADA'))) return 'MAT_CALCADA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CAMINHO'))) return 'MAT_CAMINHO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA_PARQUE'))) return 'MAT_GRAMA_PARQUE';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA'))) return 'MAT_GRAMA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_TERRENO'))) return 'MAT_TERRENO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_PEDRA'))) return 'MAT_PEDRA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_COPA_PINHEIRO'))) return 'MAT_COPA_PINHEIRO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_COPA_FOLHOSA'))) return 'MAT_COPA_FOLHOSA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_COPA'))) {
-    return hasObjectPrefix(ancestorNames, 'PINHEIRO_') ? 'MAT_COPA_PINHEIRO' : 'MAT_COPA';
-  }
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_TRONCO_CLARO'))) return 'MAT_TRONCO_CLARO';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_TRONCO'))) return 'MAT_TRONCO';
-  if (
-    matNames.some((n) => matchesMaterialTag(n, 'MAT_LUZ_QUENTE') || n.trim().toUpperCase().startsWith('LUZ_QUENTE_')) ||
-    ancestorNames.some((n) => matchesMaterialTag(n, 'MAT_LUZ_QUENTE') || n.trim().toUpperCase().startsWith('LUZ_QUENTE_'))
-  ) {
-    return 'MAT_LUZ_QUENTE';
-  }
-  if (
-    matNames.some((n) => matchesMaterialTag(n, 'MAT_LUZ_FRIA') || n.trim().toUpperCase().startsWith('LUZ_FRIA_') || n.trim().toUpperCase().startsWith('LUZ_')) ||
-    ancestorNames.some((n) => matchesMaterialTag(n, 'MAT_LUZ_FRIA') || n.trim().toUpperCase().startsWith('LUZ_FRIA_'))
-  ) {
-    return 'MAT_LUZ_FRIA';
-  }
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_FUMACA'))) return 'MAT_FUMACA';
-  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ESCALA_HUMANA'))) return 'MAT_ESCALA_HUMANA';
-
-  // Object/Group/Component prefixes
-  if (hasObjectPrefix(ancestorNames, 'PEDRA_')) return 'PEDRA_';
-  if (hasObjectPrefix(ancestorNames, 'PINHEIRO_')) return 'PINHEIRO_';
-  if (hasObjectPrefix(ancestorNames, 'COPA_')) return 'COPA_';
-  if (hasObjectPrefix(ancestorNames, 'TRONCO_CLARO_')) return 'TRONCO_CLARO_';
-  if (hasObjectPrefix(ancestorNames, 'LUZ_')) return 'LUZ_';
-  if (hasObjectPrefix(ancestorNames, 'FUMACA_')) return 'FUMACA_';
-  if (hasObjectPrefix(ancestorNames, 'ESCALA_HUMANA_')) return 'ESCALA_HUMANA_';
-
-  return null;
-}
-
-// Inject GPU world-space wind animation into a MeshStandardMaterial
-function attachWindShader(material, options = {}) {
-  const {
-    amplitude = 0.04,
-    heightRef = 0.16,
-    minWorldY = 0,
-    worldSpan = 1,
-    mode = 'grass', // 'grass' (local Y) or 'canopy' (world Y)
-  } = options;
-
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedAnimUniforms.uTime;
-    shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
-    shader.uniforms.uWindAmplitude = { value: amplitude };
-    shader.uniforms.uWindHeightRef = { value: heightRef };
-    shader.uniforms.uCanopyMinY = { value: minWorldY };
-    shader.uniforms.uCanopySpan = { value: Math.max(worldSpan, 0.1) };
-
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <common>',
-      `#include <common>
-      uniform float uTime;
-      uniform float uWindStrength;
-      uniform float uWindAmplitude;
-      uniform float uWindHeightRef;
-      uniform float uCanopyMinY;
-      uniform float uCanopySpan;`
-    );
-
-    if (mode === 'grass') {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `vec4 worldPosWind = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          worldPosWind = instanceMatrix * worldPosWind;
-        #endif
-        worldPosWind = modelMatrix * worldPosWind;
-        float bendFactor = pow( clamp( position.y / max( uWindHeightRef, 0.01 ), 0.0, 1.0 ), 1.65 );
-        float phase = worldPosWind.x * 1.4 + worldPosWind.z * 1.05;
-        float gust = sin( uTime * (1.7 + uWindStrength * 1.0) + phase )
-                   + 0.35 * sin( uTime * 3.1 + phase * 2.1 );
-        worldPosWind.x += gust * bendFactor * uWindAmplitude * uWindStrength;
-        worldPosWind.z += cos( uTime * (1.35 + uWindStrength * 0.85) + phase * 1.15 ) * bendFactor * uWindAmplitude * 0.55 * uWindStrength;
-        vec4 mvPosition = viewMatrix * worldPosWind;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-    } else {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <project_vertex>',
-        `vec4 worldPosWind = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          worldPosWind = instanceMatrix * worldPosWind;
-        #endif
-        worldPosWind = modelMatrix * worldPosWind;
-        float hWeight = clamp( (worldPosWind.y - uCanopyMinY) / uCanopySpan, 0.18, 1.0 );
-        float phase = worldPosWind.x * 0.9 + worldPosWind.z * 0.75 + worldPosWind.y * 0.45;
-        float sway = sin( uTime * (1.25 + uWindStrength * 0.75) + phase )
-                   + 0.28 * sin( uTime * 2.9 + worldPosWind.x * 3.2 + worldPosWind.z * 2.7 );
-        worldPosWind.x += sway * hWeight * uWindAmplitude * uWindStrength;
-        worldPosWind.z += cos( uTime * (1.05 + uWindStrength * 0.6) + phase * 1.2 ) * hWeight * uWindAmplitude * 0.65 * uWindStrength;
-        vec4 mvPosition = viewMatrix * worldPosWind;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-    }
-  };
-  material.customProgramCacheKey = () => `wind-${mode}-${amplitude.toFixed(3)}`;
-  material.needsUpdate = true;
-}
-
-// Self-contained GLSL fragment helpers for world-space triplanar sampling, FBM noise & derivative bump relief
-const GLSL_TRIPLANAR_HELPERS = `
-float hash21( vec2 p ) {
-  p = fract( p * vec2( 123.34, 456.21 ) );
-  p += dot( p, p + 45.32 );
-  return fract( p.x * p.y );
-}
-
-float valueNoise2D( vec2 p ) {
-  vec2 i = floor( p );
-  vec2 f = fract( p );
-  vec2 u = f * f * ( 3.0 - 2.0 * f );
-  float a = hash21( i );
-  float b = hash21( i + vec2( 1.0, 0.0 ) );
-  float c = hash21( i + vec2( 0.0, 1.0 ) );
-  float d = hash21( i + vec2( 1.0, 1.0 ) );
-  return mix( mix( a, b, u.x ), mix( c, d, u.x ), u.y );
-}
-
-float fbm2D( vec2 p ) {
-  float v = 0.0;
-  float a = 0.5;
-  mat2 rot = mat2( 0.8, 0.6, -0.6, 0.8 );
-  for ( int i = 0; i < 4; i ++ ) {
-    v += a * valueNoise2D( p );
-    p = rot * p * 2.04 + vec2( 17.1, 31.7 );
-    a *= 0.5;
-  }
-  return v;
-}
-
-vec3 sampleTriplanarRGB( sampler2D tex, vec3 wPos, vec3 wNorm, float scale ) {
-  vec3 blend = pow( abs( normalize( wNorm ) ), vec3( 4.0 ) );
-  blend /= max( blend.x + blend.y + blend.z, 0.0001 );
-  vec3 cx = texture2D( tex, wPos.zy * scale ).rgb;
-  vec3 cy = texture2D( tex, wPos.xz * scale ).rgb;
-  vec3 cz = texture2D( tex, wPos.xy * scale ).rgb;
-  return cx * blend.x + cy * blend.y + cz * blend.z;
-}
-
-float sampleTriplanarR( sampler2D tex, vec3 wPos, vec3 wNorm, float scale ) {
-  vec3 blend = pow( abs( normalize( wNorm ) ), vec3( 4.0 ) );
-  blend /= max( blend.x + blend.y + blend.z, 0.0001 );
-  float cx = texture2D( tex, wPos.zy * scale ).r;
-  float cy = texture2D( tex, wPos.xz * scale ).r;
-  float cz = texture2D( tex, wPos.xy * scale ).r;
-  return cx * blend.x + cy * blend.y + cz * blend.z;
-}
-
-vec3 applyTriplanarBump( vec3 viewPos, vec3 viewNorm, float h, float bumpAmt ) {
-  vec3 dPosX = dFdx( viewPos );
-  vec3 dPosY = dFdy( viewPos );
-  float dHx = dFdx( h );
-  float dHy = dFdy( h );
-  vec3 r1 = cross( dPosY, viewNorm );
-  vec3 r2 = cross( viewNorm, dPosX );
-  float det = dot( dPosX, r1 );
-  float signDet = det < 0.0 ? -1.0 : 1.0;
-  vec3 surfGrad = signDet * ( dHx * r1 + dHy * r2 );
-  return normalize( abs( det ) * viewNorm - surfGrad * bumpAmt );
-}
-`;
 
 // Build 128x128 spatial hydrology & grass-transition maps
 function buildSiteHydrologyData(terrainMeshes, waterMeshes, rockMeshes, grassMeshes, siteBox) {
@@ -4034,766 +3612,7 @@ function extractTreeBaseSoilData(trunkPreMeshes, canopyPreMeshes, siteBox) {
   };
 }
 
-// Unified world-space seamless ground shader shared by MAT_GRAMA and MAT_TERRENO
-// Eliminates hard SketchUp face boundaries using diffused grassBlend + multi-octave FBM noise + local wetness
-// + automatic organic exposed soil patches around tree trunks (MAT_TRONCO / MAT_TRONCO_CLARO)
-// + symmetric organic wet-soil margin band hugging both banks of MAT_AGUA
-function createSeamlessGroundMaterial(sourceMat, role, hydro, palette, treeSoilData = null, waterBankData = null) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.92,
-    metalness: 0.0,
-    envMapIntensity: 0.28,
-  });
-
-  const hasWater = Boolean(hydro?.hasWater);
-  const hasTransition = Boolean(hydro?.hasGrassTerrainTransition);
-  const hasTreeSoil = Boolean(treeSoilData?.hasTrees && treeSoilData.count > 0);
-  const hasBankField = Boolean(waterBankData?.hasBanks && waterBankData.bankDistTexture);
-  const grassCol = (palette?.grassColor || new THREE.Color(0x526b36)).clone();
-  const terrainCol = (palette?.terrainColor || new THREE.Color(0x7c6852)).clone();
-  const sandCol = new THREE.Color(0x9a886b);
-  const bankWetLightCol = new THREE.Color(0x6d5841);
-  const bankWetDarkCol = new THREE.Color(0x564431);
-  const treeSoilCenterCol = new THREE.Color(0x5f4a37);
-  const treeSoilEdgeCol = new THREE.Color(0x786149);
-
-  if (hasTreeSoil && treeSoilData.texture) {
-    mat.userData.treeBaseTexture = treeSoilData.texture;
-  }
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTerrainAlbedo = { value: terrainTextures.map };
-    shader.uniforms.uTerrainBump = { value: terrainTextures.bumpMap };
-    shader.uniforms.uTerrainRough = { value: terrainTextures.roughnessMap };
-    shader.uniforms.uWaterLevelMap = { value: (hasWater || hasTransition) ? hydro.waterLevelTexture : emptyHydrologyTexture };
-    shader.uniforms.uSiteBounds = { value: hydro ? hydro.bounds : new THREE.Vector4(-5, -5, 10, 10) };
-    shader.uniforms.uSiteMinY = { value: hydro ? hydro.minY : 0 };
-    shader.uniforms.uSiteSpanY = { value: hydro ? hydro.spanY : 10 };
-    shader.uniforms.uHasWater = { value: hasWater ? 1.0 : 0.0 };
-    shader.uniforms.uHasTransition = { value: hasTransition ? 1.0 : 0.0 };
-    shader.uniforms.uDefaultGrass = { value: role === 'grass' ? 1.0 : 0.0 };
-    shader.uniforms.uGrassColor = { value: grassCol };
-    shader.uniforms.uTerrainColor = { value: terrainCol };
-    shader.uniforms.uSandColor = { value: sandCol };
-    shader.uniforms.uBankWetLight = { value: bankWetLightCol };
-    shader.uniforms.uBankWetDark = { value: bankWetDarkCol };
-    shader.uniforms.uTreeBaseTex = { value: hasTreeSoil ? treeSoilData.texture : emptyTreeBaseTexture };
-    shader.uniforms.uTreeBaseCount = { value: hasTreeSoil ? treeSoilData.count : 0 };
-    shader.uniforms.uTreeBaseTexWidth = { value: hasTreeSoil ? treeSoilData.texWidth : 1.0 };
-    shader.uniforms.uTreeSoilCenter = { value: treeSoilCenterCol };
-    shader.uniforms.uTreeSoilEdge = { value: treeSoilEdgeCol };
-    shader.uniforms.uBankDistMap = { value: hasBankField ? waterBankData.bankDistTexture : waterSystem.emptyBankDistTexture };
-    shader.uniforms.uBankBounds = { value: hasBankField ? waterBankData.bounds : new THREE.Vector4(-5, -5, 10, 10) };
-    shader.uniforms.uBankMaxDist = { value: hasBankField ? waterBankData.maxDist : 0.65 };
-    shader.uniforms.uHasBankField = { value: hasBankField ? 1.0 : 0.0 };
-    shader.uniforms.uClayMode = sharedAnimUniforms.uClayMode;
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vTerrainWorldPos;
-        varying vec3 vTerrainWorldNormal;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec4 _tWp = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          _tWp = instanceMatrix * _tWp;
-        #endif
-        _tWp = modelMatrix * _tWp;
-        vTerrainWorldPos = _tWp.xyz;
-        vTerrainWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uTerrainAlbedo;
-        uniform sampler2D uTerrainBump;
-        uniform sampler2D uTerrainRough;
-        uniform sampler2D uWaterLevelMap;
-        uniform vec4 uSiteBounds;
-        uniform float uSiteMinY;
-        uniform float uSiteSpanY;
-        uniform float uHasWater;
-        uniform float uHasTransition;
-        uniform float uDefaultGrass;
-        uniform vec3 uGrassColor;
-        uniform vec3 uTerrainColor;
-        uniform vec3 uSandColor;
-        uniform vec3 uBankWetLight;
-        uniform vec3 uBankWetDark;
-        uniform sampler2D uTreeBaseTex;
-        uniform int uTreeBaseCount;
-        uniform float uTreeBaseTexWidth;
-        uniform vec3 uTreeSoilCenter;
-        uniform vec3 uTreeSoilEdge;
-        uniform sampler2D uBankDistMap;
-        uniform vec4 uBankBounds;
-        uniform float uBankMaxDist;
-        uniform float uHasBankField;
-        uniform float uClayMode;
-        varying vec3 vTerrainWorldPos;
-        varying vec3 vTerrainWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 tNorm = normalize( vTerrainWorldNormal );
-        float slopeSteep = 1.0 - smoothstep( 0.36, 0.86, abs( tNorm.y ) );
-
-        // Multi-octave world-space FBM noise (identical on MAT_GRAMA & MAT_TERRENO to erase geometric seams)
-        float macroFbm = fbm2D( vTerrainWorldPos.xz * 0.92 );
-        float midFbm = fbm2D( vTerrainWorldPos.xz * 2.45 + vec2( 5.3, -3.7 ) );
-        float fineFbm = fbm2D( vTerrainWorldPos.xz * 6.2 + vec2( -9.1, 4.4 ) );
-
-        vec2 hUv = clamp( ( vTerrainWorldPos.xz - uSiteBounds.xy ) / uSiteBounds.zw, 0.0, 1.0 );
-        vec4 wSample = texture2D( uWaterLevelMap, hUv );
-
-        // Continuous grass vs soil mask warped by world FBM noise
-        float rawGrassField = uHasTransition > 0.5 ? wSample.a : uDefaultGrass;
-        float warpedGrass = rawGrassField + ( macroFbm - 0.5 ) * 0.64 + ( midFbm - 0.5 ) * 0.24;
-        float grassMask = smoothstep( 0.26, 0.74, warpedGrass );
-
-        // Compute local water elevation & symmetric organic wet-earth collar on BOTH banks
-        float gWetBand = 0.0;
-        float gShoreSand = 0.0;
-        float gBedDepth = 0.0;
-        float gBankSeamMatch = 0.0;
-        if ( uHasWater > 0.5 ) {
-          float localWaterY = uSiteMinY + wSample.r * uSiteSpanY;
-          float waterProx = smoothstep( 0.06, 0.65, wSample.g );
-          float mistBoost = wSample.b;
-          float hAboveWater = vTerrainWorldPos.y - localWaterY;
-          float noisyH = hAboveWater + ( midFbm - 0.5 ) * 0.09 + ( fineFbm - 0.5 ) * 0.04;
-
-          // Suppress grass smoothly near/below waterline so soil & damp sand emerge organically
-          float waterGrassFade = mix( 1.0, smoothstep( 0.02, 0.30, noisyH ), waterProx );
-          grassMask *= waterGrassFade;
-
-          gShoreSand = ( 1.0 - smoothstep( 0.04, 0.34, noisyH ) ) * waterProx * ( 0.55 + 0.45 * macroFbm );
-          gWetBand = ( 1.0 - smoothstep( -0.02, 0.24 + mistBoost * 0.22, noisyH ) ) * max( waterProx, mistBoost * 0.8 );
-          gBedDepth = 1.0 - smoothstep( -0.55, 0.02, hAboveWater );
-
-          // Exact symmetric distance to BOTH water banks: match MAT_AGUA wet earth (#6d5841-#564431) seamlessly at contact
-          if ( uHasBankField > 0.5 ) {
-            vec2 bUv = ( vTerrainWorldPos.xz - uBankBounds.xy ) / uBankBounds.zw;
-            if ( bUv.x >= 0.0 && bUv.x <= 1.0 && bUv.y >= 0.0 && bUv.y <= 1.0 ) {
-              float rawBankDist = texture2D( uBankDistMap, bUv ).r * uBankMaxDist;
-              float bankNoise = ( midFbm - 0.5 ) * 0.12 + ( fineFbm - 0.5 ) * 0.05;
-              float organicBankDist = rawBankDist + bankNoise;
-              float heightGate = 1.0 - smoothstep( 0.16, 0.62, hAboveWater );
-              float bankWetCollar = ( 1.0 - smoothstep( 0.02, 0.32, organicBankDist ) ) * heightGate;
-              float bankSandCollar = ( 1.0 - smoothstep( 0.05, 0.38, organicBankDist ) ) * heightGate;
-              gBankSeamMatch = ( 1.0 - smoothstep( 0.0, 0.19, rawBankDist + ( midFbm - 0.5 ) * 0.065 ) ) * heightGate;
-              grassMask *= smoothstep( 0.06, 0.26, organicBankDist + max( hAboveWater, 0.0 ) * 0.35 );
-              gWetBand = max( gWetBand, bankWetCollar * 0.85 );
-              gShoreSand = max( gShoreSand, bankSandCollar * ( 0.58 + 0.42 * macroFbm ) );
-            }
-          }
-        }
-
-        // Steep banks & cliffs naturally reveal earth/sediment instead of grass
-        grassMask *= ( 1.0 - slopeSteep * 0.78 );
-
-        // Triplanar world-space earth texture (zero stretching on slopes & cliffs)
-        vec3 triEarth = sampleTriplanarRGB( uTerrainAlbedo, vTerrainWorldPos, tNorm, 0.72 );
-        vec3 soilCol = uTerrainColor * mix( vec3( 0.92 ), triEarth * 1.15, mix( 0.52, 0.88, slopeSteep ) );
-        soilCol = mix( soilCol, soilCol * vec3( 0.84, 0.80, 0.75 ), slopeSteep * 0.38 );
-        // Organic soil humus & sand patch variation
-        vec3 darkHumus = soilCol * vec3( 0.74, 0.70, 0.64 );
-        soilCol = mix( darkHumus, soilCol, smoothstep( 0.28, 0.74, midFbm ) );
-        soilCol = mix( soilCol, uSandColor * triEarth * 1.08, gShoreSand * 0.62 );
-
-        // Rich mossy/earthy grass base color with world FBM tonal patches (fuses seamlessly with grass roots)
-        vec3 grassLush = uGrassColor * vec3( 1.12, 1.10, 0.90 );
-        vec3 grassOlive = uGrassColor * vec3( 0.76, 0.80, 0.66 );
-        vec3 turfCol = mix( grassOlive, grassLush, smoothstep( 0.22, 0.78, macroFbm * 0.65 + fineFbm * 0.35 ) );
-        turfCol = mix( turfCol, turfCol * vec3( 0.86, 0.80, 0.66 ), ( 1.0 - macroFbm ) * 0.22 );
-        turfCol *= mix( 0.88, 1.06, triEarth.g );
-
-        // Seamless organic blend between grass, organic soil & sandy bank
-        vec3 groundFinal = mix( soilCol, turfCol, grassMask );
-
-        // Automatic organic exposed humus/soil patches around tree trunk bases (disabled in Maquete Branca)
-        float effectiveTreeSoil = 0.0;
-        float effectiveRootAO = 0.0;
-        if ( uTreeBaseCount > 0 && uClayMode < 0.5 && grassMask > 0.03 ) {
-          float treeSoilMask = 0.0;
-          float treeCenterWeight = 0.0;
-          float treeRootAO = 0.0;
-
-          for ( int i = 0; i < 128; i++ ) {
-            if ( i >= uTreeBaseCount ) break;
-            vec4 tb = texture2D( uTreeBaseTex, vec2( ( float( i ) + 0.5 ) / uTreeBaseTexWidth, 0.5 ) );
-            vec2 delta = vTerrainWorldPos.xz - tb.xy;
-            float maxCheckR = tb.z * 1.48;
-            float dSq = dot( delta, delta );
-            if ( dSq >= maxCheckR * maxCheckR || tb.w <= 0.01 ) continue;
-
-            float d = sqrt( dSq );
-            float dirWarp = fbm2D( vTerrainWorldPos.xz * 2.15 + tb.xy * 1.37 );
-            float edgeDetail = fbm2D( vTerrainWorldPos.xz * 5.6 + vec2( 7.3, -4.1 ) );
-            float organicRadius = tb.z * ( 0.72 + dirWarp * 0.54 + ( edgeDetail - 0.5 ) * 0.22 );
-            float normDist = d / max( organicRadius, 0.04 );
-
-            float localPatch = ( 1.0 - smoothstep( 0.32, 1.04, normDist ) ) * tb.w;
-            localPatch *= clamp( 0.84 + fineFbm * 0.32, 0.0, 1.0 );
-            float localCenter = 1.0 - smoothstep( 0.14, 0.86, normDist );
-            float localRootAO = ( 1.0 - smoothstep( 0.04, 0.36, normDist ) ) * ( 0.42 + 0.58 * tb.w );
-
-            float prevMask = treeSoilMask;
-            treeSoilMask = max( treeSoilMask, localPatch );
-            if ( prevMask > 0.05 && localPatch > 0.05 ) {
-              treeSoilMask = clamp( max( treeSoilMask, prevMask + localPatch * 0.32 ), 0.0, 1.0 );
-            }
-            treeCenterWeight = max( treeCenterWeight, localCenter * tb.w );
-            treeRootAO = max( treeRootAO, localRootAO );
-          }
-
-          float grassRegionFade = smoothstep( 0.05, 0.35, grassMask ) * ( 1.0 - gBedDepth * 0.85 );
-          effectiveTreeSoil = treeSoilMask * grassRegionFade;
-          effectiveRootAO = treeRootAO * grassRegionFade;
-
-          if ( effectiveTreeSoil > 0.004 || effectiveRootAO > 0.004 ) {
-            vec3 underSoil = mix(
-              uTreeSoilEdge,
-              uTreeSoilCenter,
-              clamp( treeCenterWeight * 0.88 + ( 1.0 - midFbm ) * 0.24, 0.0, 1.0 )
-            );
-            underSoil *= mix( 0.85, 1.12, triEarth.r * 0.62 + fineFbm * 0.38 );
-            // Subtle dampness / contact occlusion darkening right at the trunk junction
-            underSoil *= mix( 1.0, 0.68, effectiveRootAO * 0.72 );
-            groundFinal = mix( groundFinal, underSoil, effectiveTreeSoil * 0.94 );
-            groundFinal *= mix( 1.0, 0.85, effectiveRootAO * ( 1.0 - effectiveTreeSoil * 0.72 ) * 0.55 );
-          }
-        }
-
-        // Gradual organic wet-soil darkening + exact wet riverbank seam match (#6d5841-#564431, disabled in Maquete Branca)
-        float effectiveWet = gWetBand * ( 1.0 - uClayMode );
-        vec3 wetDark = groundFinal * mix( vec3( 0.62, 0.58, 0.53 ), vec3( 0.40, 0.40, 0.38 ), gBedDepth );
-        groundFinal = mix( groundFinal, wetDark, effectiveWet * 0.72 );
-
-        float effectiveSeam = gBankSeamMatch * ( 1.0 - uClayMode );
-        if ( effectiveSeam > 0.004 ) {
-          float seamMidFbm = fbm2D( vTerrainWorldPos.xz * 3.85 + vec2( -6.4, 2.9 ) );
-          float seamFineFbm = fbm2D( vTerrainWorldPos.xz * 9.8 + vec2( 11.2, -7.6 ) );
-          float seamGrain = fbm2D( vTerrainWorldPos.xz * 22.0 + vec2( -4.3, 6.7 ) );
-          float seamToneF = clamp( 0.24 + seamMidFbm * 0.44 + ( seamFineFbm - 0.5 ) * 0.22 + ( seamGrain - 0.5 ) * 0.26, 0.0, 1.0 );
-          vec3 seamEarth = mix( uBankWetDark, uBankWetLight, seamToneF );
-          seamEarth = mix( seamEarth, seamEarth * 1.18, smoothstep( 0.66, 0.90, seamGrain ) * 0.22 );
-          groundFinal = mix( groundFinal, seamEarth, effectiveSeam * 0.96 );
-        }
-
-        diffuseColor.rgb = groundFinal;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float triRough = sampleTriplanarR( uTerrainRough, vTerrainWorldPos, vTerrainWorldNormal, 0.72 );
-        float dryRough = mix( clamp( 0.88 * mix( 0.88, 1.06, triRough ), 0.65, 0.98 ), 0.95, grassMask );
-        dryRough = mix( dryRough, mix( 0.90, 0.76, effectiveRootAO * 0.65 ), effectiveTreeSoil * 0.85 );
-        float effectiveWetR = gWetBand * ( 1.0 - uClayMode );
-        float effectiveSeamR = gBankSeamMatch * ( 1.0 - uClayMode );
-        roughnessFactor = mix( dryRough, 0.52, effectiveWetR * 0.68 );
-        roughnessFactor = mix( roughnessFactor, 0.60, effectiveSeamR * 0.85 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float tBumpH = sampleTriplanarR( uTerrainBump, vTerrainWorldPos, vTerrainWorldNormal, 0.78 );
-        float slopeBumpScale = mix( 0.018, 0.048, 1.0 - smoothstep( 0.35, 0.85, abs( normalize( vTerrainWorldNormal ).y ) ) );
-        float finalBumpScale = mix( slopeBumpScale, 0.015, grassMask * 0.7 );
-        finalBumpScale = mix( finalBumpScale, 0.026, effectiveTreeSoil * 0.85 );
-        normal = applyTriplanarBump( -vViewPosition, normal, tBumpH, finalBumpScale );`
-      );
-  };
-  mat.customProgramCacheKey = () =>
-    `ground-seamless-v6-${hasWater ? 'w' : 'd'}-${hasTransition ? 't' : role}-${hasTreeSoil ? 'ts1' : 'ts0'}-${hasBankField ? 'b1' : 'b0'}`;
-  contourSystem.attachToMaterial(mat);
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// Watertight organic vertex displacement for MAT_PEDRA / PEDRA_
-function applyOrganicRockDeformation(mesh) {
-  if (!mesh.geometry || !mesh.geometry.attributes?.position) return;
-
-  const geom = mesh.geometry.clone();
-  geom.computeBoundingBox();
-  const size = geom.boundingBox ? geom.boundingBox.getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1);
-  const avgDim = Math.max((size.x + size.y + size.z) / 3, 0.01);
-  const amp = avgDim * 0.024;
-  const freq = 6.2 / avgDim;
-
-  const pos = geom.attributes.position;
-  for (let i = 0; i < pos.count; i += 1) {
-    // Quantize position slightly so coincident split vertices from SketchUp stay watertight
-    const qx = Math.round(pos.getX(i) * 1000) / 1000;
-    const qy = Math.round(pos.getY(i) * 1000) / 1000;
-    const qz = Math.round(pos.getZ(i) * 1000) / 1000;
-
-    const dx = Math.sin(qy * freq * 1.3 + qz * freq * 0.9) * Math.cos(qx * freq * 0.7);
-    const dy = Math.sin(qz * freq * 1.1 + qx * freq * 1.4) * Math.cos(qy * freq * 0.8);
-    const dz = Math.cos(qx * freq * 1.2 - qy * freq * 1.1) * Math.sin(qz * freq * 0.9);
-
-    pos.setXYZ(
-      i,
-      pos.getX(i) + dx * amp,
-      pos.getY(i) + dy * amp * 0.78,
-      pos.getZ(i) + dz * amp
-    );
-  }
-
-  pos.needsUpdate = true;
-  geom.computeVertexNormals();
-  geom.computeBoundingBox();
-  geom.computeBoundingSphere();
-
-  mesh.geometry.dispose();
-  mesh.geometry = geom;
-}
-
-// World-space triplanar Rock / Granite material (zero cliff stretch, upper moss, local wet base)
-function createRockMaterial(hydro) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xd0cec8,
-    roughness: 0.9,
-    metalness: 0.04,
-    envMapIntensity: 0.34,
-  });
-
-  const hasWater = Boolean(hydro?.hasWater);
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uRockAlbedo = { value: rockTextures.map };
-    shader.uniforms.uRockBump = { value: rockTextures.bumpMap };
-    shader.uniforms.uRockRough = { value: rockTextures.roughnessMap };
-    shader.uniforms.uWaterLevelMap = { value: hasWater ? hydro.waterLevelTexture : emptyHydrologyTexture };
-    shader.uniforms.uSiteBounds = { value: hydro ? hydro.bounds : new THREE.Vector4(-5, -5, 10, 10) };
-    shader.uniforms.uSiteMinY = { value: hydro ? hydro.minY : 0 };
-    shader.uniforms.uSiteSpanY = { value: hydro ? hydro.spanY : 10 };
-    shader.uniforms.uHasWater = { value: hasWater ? 1.0 : 0.0 };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vRockWorldPos;
-        varying vec3 vRockWorldNormal;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec4 _rWp = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          _rWp = instanceMatrix * _rWp;
-        #endif
-        _rWp = modelMatrix * _rWp;
-        vRockWorldPos = _rWp.xyz;
-        vRockWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uRockAlbedo;
-        uniform sampler2D uRockBump;
-        uniform sampler2D uRockRough;
-        uniform sampler2D uWaterLevelMap;
-        uniform vec4 uSiteBounds;
-        uniform float uSiteMinY;
-        uniform float uSiteSpanY;
-        uniform float uHasWater;
-        varying vec3 vRockWorldPos;
-        varying vec3 vRockWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 rNorm = normalize( vRockWorldNormal );
-        // Triplanar world-space granite/rock albedo (eliminates stretching on steep rock faces)
-        vec3 triRockCol = sampleTriplanarRGB( uRockAlbedo, vRockWorldPos, rNorm, 0.85 );
-        diffuseColor.rgb *= triRockCol * 1.15;
-
-        float rockWet = 0.0;
-        float dryMask = 1.0;
-        if ( uHasWater > 0.5 ) {
-          vec2 rUv = clamp( ( vRockWorldPos.xz - uSiteBounds.xy ) / uSiteBounds.zw, 0.0, 1.0 );
-          vec4 wSamp = texture2D( uWaterLevelMap, rUv );
-          float localWaterY = uSiteMinY + wSamp.r * uSiteSpanY;
-          float waterProx = smoothstep( 0.08, 0.58, wSamp.g );
-          float hRel = vRockWorldPos.y - localWaterY;
-          rockWet = ( 1.0 - smoothstep( -0.02, 0.22 + wSamp.b * 0.25, hRel ) ) * max( waterProx, wSamp.b * 0.85 );
-          dryMask = mix( 1.0, smoothstep( 0.04, 0.24, hRel ), waterProx );
-        }
-
-        // Subtle organic olive moss on upper-facing rock ledges
-        float mossPatch = 0.5 + 0.5 * sin( vRockWorldPos.x * 6.5 + cos( vRockWorldPos.z * 5.2 ) )
-                              * cos( vRockWorldPos.z * 4.8 + vRockWorldPos.y * 3.1 );
-        float upMask = smoothstep( 0.54, 0.86, rNorm.y );
-        float mossFactor = upMask * smoothstep( 0.28, 0.78, mossPatch ) * dryMask * 0.58;
-        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.25, 0.34, 0.18 ), mossFactor );
-
-        // Damp darkened base near/below local waterline
-        diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 0.46, rockWet * 0.92 );`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float triRockRough = sampleTriplanarR( uRockRough, vRockWorldPos, vRockWorldNormal, 0.85 );
-        roughnessFactor = clamp( roughnessFactor * mix( 0.78, 1.08, triRockRough ), 0.16, 0.98 );
-        roughnessFactor = mix( roughnessFactor, 0.94, mossFactor );
-        roughnessFactor = mix( roughnessFactor, 0.20, rockWet * 0.88 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float rockBumpH = sampleTriplanarR( uRockBump, vRockWorldPos, vRockWorldNormal, 0.85 );
-        normal = applyTriplanarBump( -vViewPosition, normal, rockBumpH, 0.055 );`
-      );
-  };
-  mat.customProgramCacheKey = () => `rock-triplanar-v2-${hasWater ? 'wet' : 'dry'}`;
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// Compute per-vertex local relief top elevation (aLocalTopY) across all MAT_CORTE_SOLO walls
-function prepareSoilCutReliefGeometry(soilCutMeshes, hydrology) {
-  if (soilCutMeshes.length === 0) return { cutMinY: 0, refCutHeight: 1.0 };
-
-  const cellSize = 0.028;
-  const colMaxMap = new Map();
-  const keyOf = (ix, iz) => `${ix},${iz}`;
-  const wp = new THREE.Vector3();
-  let cutMinY = Infinity;
-
-  // Pass A: Build unified XZ column max-Y map across every MAT_CORTE_SOLO vertex
-  for (const mesh of soilCutMeshes) {
-    if (!mesh.geometry || !mesh.geometry.attributes?.position) continue;
-    mesh.updateMatrixWorld(true);
-    const pos = mesh.geometry.attributes.position;
-    for (let i = 0; i < pos.count; i += 1) {
-      wp.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-      if (wp.y < cutMinY) cutMinY = wp.y;
-      const ix = Math.round(wp.x / cellSize);
-      const iz = Math.round(wp.z / cellSize);
-      const k = keyOf(ix, iz);
-      const prev = colMaxMap.get(k);
-      if (prev === undefined || wp.y > prev) {
-        colMaxMap.set(k, wp.y);
-      }
-    }
-  }
-
-  if (!Number.isFinite(cutMinY)) cutMinY = 0;
-
-  // Estimate reference cut height (median column height) so topsoil stays crisp on tall hills & valleys
-  const colHeights = [];
-  for (const maxY of colMaxMap.values()) {
-    const h = maxY - cutMinY;
-    if (h > 0.08) colHeights.push(h);
-  }
-  colHeights.sort((a, b) => a - b);
-  const refCutHeight = colHeights.length > 0
-    ? Math.max(colHeights[Math.floor(colHeights.length * 0.5)], 0.35)
-    : 1.0;
-
-  // Pass B: Stamp exact local top Y onto every MAT_CORTE_SOLO vertex
-  for (const mesh of soilCutMeshes) {
-    if (!mesh.geometry || !mesh.geometry.attributes?.position) continue;
-    const geom = mesh.geometry.clone();
-    if (!geom.attributes.normal) {
-      geom.computeVertexNormals();
-    }
-    mesh.updateMatrixWorld(true);
-    const pos = geom.attributes.position;
-    const localTopArr = new Float32Array(pos.count);
-
-    for (let i = 0; i < pos.count; i += 1) {
-      wp.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-      const ix = Math.round(wp.x / cellSize);
-      const iz = Math.round(wp.z / cellSize);
-
-      // Search exact column and immediate 3x3 ring (handles slightly tapered/chamfered side cuts)
-      let bestTopY = wp.y;
-      for (let dz = -1; dz <= 1; dz += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const candidate = colMaxMap.get(keyOf(ix + dx, iz + dz));
-          if (candidate !== undefined && candidate > bestTopY) {
-            bestTopY = candidate;
-          }
-        }
-      }
-
-      // Fallback to top terrain grid if the vertex sits along a strongly sloped chamfer
-      if (bestTopY - wp.y < 0.02 && hydrology?.sampleTerrainTopYAt) {
-        const surfY = hydrology.sampleTerrainTopYAt(wp.x, wp.z);
-        if (surfY !== null && surfY > bestTopY) {
-          bestTopY = surfY;
-        }
-      }
-
-      localTopArr[i] = bestTopY;
-    }
-
-    geom.setAttribute('aLocalTopY', new THREE.BufferAttribute(localTopArr, 1));
-    mesh.geometry.dispose();
-    mesh.geometry = geom;
-  }
-
-  return { cutMinY, refCutHeight };
-}
-
-// Per-pixel relief-aligned stratigraphic soil cut material (follows actual top terrain elevation)
-function createSoilCutGeologicalMaterial(cutMinY, refCutHeight) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.93,
-    metalness: 0.0,
-    envMapIntensity: 0.22,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uSoilColorMap = { value: soilCutTextures.map };
-    shader.uniforms.uSoilBumpMap = { value: soilCutTextures.bumpMap };
-    shader.uniforms.uCutMinY = { value: cutMinY };
-    shader.uniforms.uRefCutHeight = { value: Math.max(refCutHeight, 0.35) };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float aLocalTopY;
-        varying vec3 vCutWorldPos;
-        varying vec3 vCutWorldNormal;
-        varying float vLocalTopY;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vec4 _cWp = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          _cWp = instanceMatrix * _cWp;
-        #endif
-        _cWp = modelMatrix * _cWp;
-        vCutWorldPos = _cWp.xyz;
-        vCutWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vLocalTopY = aLocalTopY;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uSoilColorMap;
-        uniform sampler2D uSoilBumpMap;
-        uniform float uCutMinY;
-        uniform float uRefCutHeight;
-        varying vec3 vCutWorldPos;
-        varying vec3 vCutWorldNormal;
-        varying float vLocalTopY;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 cNorm = normalize( vCutWorldNormal );
-        float horizNormSum = max( abs( cNorm.x ) + abs( cNorm.z ), 0.001 );
-        // Continuous horizontal coordinate along any straight or angled cut wall without stretching
-        float cutU = ( vCutWorldPos.x * abs( cNorm.z ) + vCutWorldPos.z * abs( cNorm.x ) ) / horizNormSum * 0.42;
-
-        float colH = max( vLocalTopY - uCutMinY, 0.08 );
-        float depthBelowTop = max( 0.0, vLocalTopY - vCutWorldPos.y );
-        float propT = clamp( depthBelowTop / colH, 0.0, 1.0 );
-        float physT = clamp( depthBelowTop / uRefCutHeight, 0.0, 1.0 );
-
-        // Keep top grass/roots & dark organic topsoil glued to real relief at crisp thickness,
-        // transitioning smoothly into gravel & bedrock down to the base
-        float strataFromTop = mix( max( physT, propT ), propT, smoothstep( 0.28, 0.82, propT ) );
-        float cutV = clamp( 1.0 - strataFromTop, 0.002, 0.998 );
-        vec2 soilUv = vec2( cutU, cutV );
-
-        diffuseColor.rgb *= texture2D( uSoilColorMap, soilUv ).rgb;`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float soilBumpH = texture2D( uSoilBumpMap, soilUv ).r;
-        normal = applyTriplanarBump( -vViewPosition, normal, soilBumpH, 0.044 );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'soil-cut-relief-aligned-v2';
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// World-space triplanar urban Asphalt material (matte mineral grain, subtle tire-wear & zero stretching)
-function createAsphaltMaterial(roadAxis2D = null) {
-  const axis = roadAxis2D ? roadAxis2D.clone().normalize() : new THREE.Vector2(1, 0);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.9,
-    metalness: 0.02,
-    envMapIntensity: 0.24,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uAsphaltMap = { value: asphaltTextures.map };
-    shader.uniforms.uAsphaltBump = { value: asphaltTextures.bumpMap };
-    shader.uniforms.uAsphaltRough = { value: asphaltTextures.roughnessMap };
-    shader.uniforms.uRoadAxis = { value: axis };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vAsphaltWorldPos;
-        varying vec3 vAsphaltWorldNormal;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosAsph = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosAsph = instanceMatrix * wPosAsph;
-        #endif
-        wPosAsph = modelMatrix * wPosAsph;
-        vAsphaltWorldPos = wPosAsph.xyz;
-        vAsphaltWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vec4 mvPosition = viewMatrix * wPosAsph;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uAsphaltMap;
-        uniform sampler2D uAsphaltBump;
-        uniform sampler2D uAsphaltRough;
-        uniform vec2 uRoadAxis;
-        varying vec3 vAsphaltWorldPos;
-        varying vec3 vAsphaltWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 asphN = normalize( vAsphaltWorldNormal );
-        float asphUp = smoothstep( 0.45, 0.85, abs( asphN.y ) );
-        vec3 asphTex = sampleTriplanarRGB( uAsphaltMap, vAsphaltWorldPos, asphN, 1.25 );
-        float asphMacro = fbm2D( vAsphaltWorldPos.xz * 0.42 + vec2( 5.3, 11.7 ) );
-        float asphPatch = fbm2D( vAsphaltWorldPos.xz * 1.45 + vec2( 23.1, 3.8 ) );
-
-        // Subtle longitudinal tire-wear tracks aligned to detected road direction
-        vec2 roadPerp = vec2( -uRoadAxis.y, uRoadAxis.x );
-        float alongRoad = dot( vAsphaltWorldPos.xz, uRoadAxis );
-        float acrossRoad = dot( vAsphaltWorldPos.xz, roadPerp );
-        float wearWave = pow( 0.5 + 0.5 * sin( acrossRoad * 9.5 + fbm2D( vec2( alongRoad * 0.28, acrossRoad * 0.6 ) ) * 1.4 ), 3.0 );
-        float wearMod = smoothstep( 0.25, 0.82, fbm2D( vec2( alongRoad * 0.22, acrossRoad * 1.15 ) ) );
-        float tireWear = wearWave * wearMod * asphUp;
-
-        vec3 asphCol = asphTex * mix( 0.9, 1.1, asphMacro );
-        asphCol *= mix( 1.0, 0.93, tireWear * 0.72 );
-        asphCol += vec3( 0.015, 0.015, 0.017 ) * ( asphPatch - 0.5 );
-        diffuseColor.rgb *= asphCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float asphR = sampleTriplanarR( uAsphaltRough, vAsphaltWorldPos, asphN, 1.25 );
-        roughnessFactor = clamp( asphR * mix( 0.95, 1.03, asphMacro ) - tireWear * 0.14, 0.68, 0.96 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float asphBumpH = sampleTriplanarR( uAsphaltBump, vAsphaltWorldPos, asphN, 1.45 );
-        normal = applyTriplanarBump( -vViewPosition, normal, asphBumpH, 0.026 );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'world-urban-asphalt-v1';
-  contourSystem.attachToMaterial(mat);
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// World-space triplanar light Concrete / Interlocking Sidewalk Pavers (no stretching, crisp joints)
-function createSidewalkMaterial() {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.86,
-    metalness: 0.0,
-    envMapIntensity: 0.28,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uSidewalkMap = { value: sidewalkTextures.map };
-    shader.uniforms.uSidewalkBump = { value: sidewalkTextures.bumpMap };
-    shader.uniforms.uSidewalkRough = { value: sidewalkTextures.roughnessMap };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vSidewalkWorldPos;
-        varying vec3 vSidewalkWorldNormal;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosSw = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosSw = instanceMatrix * wPosSw;
-        #endif
-        wPosSw = modelMatrix * wPosSw;
-        vSidewalkWorldPos = wPosSw.xyz;
-        vSidewalkWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vec4 mvPosition = viewMatrix * wPosSw;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uSidewalkMap;
-        uniform sampler2D uSidewalkBump;
-        uniform sampler2D uSidewalkRough;
-        varying vec3 vSidewalkWorldPos;
-        varying vec3 vSidewalkWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 swN = normalize( vSidewalkWorldNormal );
-        vec3 swTex = sampleTriplanarRGB( uSidewalkMap, vSidewalkWorldPos, swN, 1.38 );
-        float swWeather = fbm2D( vSidewalkWorldPos.xz * 0.62 + vec2( 14.2, 7.9 ) );
-        diffuseColor.rgb *= swTex * mix( 0.94, 1.05, swWeather );`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float swR = sampleTriplanarR( uSidewalkRough, vSidewalkWorldPos, swN, 1.38 );
-        roughnessFactor = clamp( swR * mix( 0.96, 1.04, swWeather ), 0.76, 0.97 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float swBumpH = sampleTriplanarR( uSidewalkBump, vSidewalkWorldPos, swN, 1.38 );
-        normal = applyTriplanarBump( -vViewPosition, normal, swBumpH, 0.022 );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'world-urban-sidewalk-v1';
-  contourSystem.attachToMaterial(mat);
-  mat.needsUpdate = true;
-  return mat;
-}
+// Ground, rock, soil-cut, asphalt & sidewalk shaders extracted to js/groundShaders.js & js/surfaceShaders.js
 
 // Build 128x128 spatial distance mask for MAT_CAMINHO (tracks compacted trail center & outer edge without affecting MAT_TERRENO/MAT_AGUA)
 function buildPathMaskData(pathMeshes, siteBox) {
@@ -5185,397 +4004,7 @@ function preparePathBoundaryGeometry(pathMeshes, siteBox, pathData) {
   pathData.blendWidth = blendWidth;
 }
 
-// World-space triplanar Compacted Dirt Trail material (MAT_CAMINHO)
-// Warm brown earth (#8a7056..#6b543f), lighter compacted foot-worn center & organic border blend into MAT_GRAMA
-function createPathMaterial(pathData, groundPalette = null) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.9,
-    metalness: 0.0,
-    envMapIntensity: 0.24,
-  });
-
-  const grassCol = (groundPalette?.grassColor || new THREE.Color(0x526b36)).clone();
-  const blendWidth = pathData?.blendWidth ?? 0.18;
-  const maxMaskWorldDist = pathData?.refMaxWorldDist ?? 0.45;
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uPathMap = { value: pathTextures.map };
-    shader.uniforms.uPathBump = { value: pathTextures.bumpMap };
-    shader.uniforms.uPathRough = { value: pathTextures.roughnessMap };
-    shader.uniforms.uPathMask = { value: pathData?.hasPath ? pathData.pathMaskTexture : emptyHydrologyTexture };
-    shader.uniforms.uPathBounds = { value: pathData?.hasPath ? pathData.bounds : new THREE.Vector4(-5, -5, 10, 10) };
-    shader.uniforms.uPathBlendWidth = { value: blendWidth };
-    shader.uniforms.uPathMaxWorldDist = { value: maxMaskWorldDist };
-    shader.uniforms.uGrassColor = { value: grassCol };
-    shader.uniforms.uTerrainAlbedo = { value: terrainTextures.map };
-    shader.uniforms.uTerrainRough = { value: terrainTextures.roughnessMap };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float aEdgeDist;
-        varying vec3 vPathWorldPos;
-        varying vec3 vPathWorldNormal;
-        varying float vPathEdgeDist;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosPath = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosPath = instanceMatrix * wPosPath;
-        #endif
-        wPosPath = modelMatrix * wPosPath;
-        vPathWorldPos = wPosPath.xyz;
-        vPathWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vPathEdgeDist = aEdgeDist;
-        vec4 mvPosition = viewMatrix * wPosPath;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uPathMap;
-        uniform sampler2D uPathBump;
-        uniform sampler2D uPathRough;
-        uniform sampler2D uPathMask;
-        uniform vec4 uPathBounds;
-        uniform float uPathBlendWidth;
-        uniform float uPathMaxWorldDist;
-        uniform vec3 uGrassColor;
-        uniform sampler2D uTerrainAlbedo;
-        uniform sampler2D uTerrainRough;
-        varying vec3 vPathWorldPos;
-        varying vec3 vPathWorldNormal;
-        varying float vPathEdgeDist;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 ptN = normalize( vPathWorldNormal );
-        vec3 ptTex = sampleTriplanarRGB( uPathMap, vPathWorldPos, ptN, 1.32 );
-        float ptMacro = fbm2D( vPathWorldPos.xz * 0.78 + vec2( 7.4, 15.1 ) );
-
-        vec2 ptMaskUv = clamp( ( vPathWorldPos.xz - uPathBounds.xy ) / uPathBounds.zw, 0.0, 1.0 );
-        vec4 ptMaskData = texture2D( uPathMask, ptMaskUv );
-
-        // Combine exact topological vertex edge distance (aEdgeDist) with distance-field fallback
-        // so both fine terrain meshes and coarse 2-edge SketchUp ribbon strips preserve a crisp center
-        // while never falsely bleeding grass onto maquete outer cut borders.
-        float maskEdgeDist = ptMaskData.b * uPathMaxWorldDist;
-        float effectiveEdgeDist = max( vPathEdgeDist, maskEdgeDist );
-
-        // Lighter, sun-baked compacted center worn smooth by foot traffic
-        float ptCenter = smoothstep( 0.16, 0.84, ptMaskData.r + ( ptMacro - 0.5 ) * 0.22 );
-        vec3 ptCol = ptTex * mix( 0.92, 1.07, ptMacro );
-        vec3 compactedTint = ptCol * 1.13 + vec3( 0.038, 0.030, 0.020 );
-        ptCol = mix( ptCol, compactedTint, ptCenter * 0.68 );
-
-        // Multi-octave world-space FBM noise breaks up the geometric border into irregular organic lobes
-        float edgeN1 = fbm2D( vPathWorldPos.xz * 2.15 + vec2( 11.4, -6.2 ) );
-        float edgeN2 = fbm2D( vPathWorldPos.xz * 5.6 + vec2( -4.3, 19.7 ) );
-        float edgeN3 = fbm2D( vPathWorldPos.xz * 12.8 + vec2( 2.9, 8.1 ) );
-        float edgeWarp = ( edgeN1 - 0.5 ) * 0.62 + ( edgeN2 - 0.5 ) * 0.28 + ( edgeN3 - 0.5 ) * 0.14;
-
-        float normEdge = effectiveEdgeDist / max( uPathBlendWidth, 0.06 );
-        // Smooth organic encroachment at outer edge, guaranteed 0 along the compacted trail centerline
-        float ptGrassBlend = ( 1.0 - smoothstep( 0.0, 1.18, normEdge + edgeWarp * 0.92 ) )
-          * ( 1.0 - smoothstep( 0.26, 0.70, ptCenter ) );
-        ptGrassBlend = smoothstep( 0.06, 0.94, ptGrassBlend );
-
-        // Exact world-space MAT_GRAMA base color/texture formula so the border seam vanishes seamlessly
-        float gMacro = fbm2D( vPathWorldPos.xz * 0.92 );
-        float gFine = fbm2D( vPathWorldPos.xz * 6.2 + vec2( -9.1, 4.4 ) );
-        vec3 gTriEarth = sampleTriplanarRGB( uTerrainAlbedo, vPathWorldPos, ptN, 0.72 );
-        vec3 gLush = uGrassColor * vec3( 1.12, 1.10, 0.90 );
-        vec3 gOlive = uGrassColor * vec3( 0.76, 0.80, 0.66 );
-        vec3 matchGrassCol = mix( gOlive, gLush, smoothstep( 0.22, 0.78, gMacro * 0.65 + gFine * 0.35 ) );
-        matchGrassCol = mix( matchGrassCol, matchGrassCol * vec3( 0.86, 0.80, 0.66 ), ( 1.0 - gMacro ) * 0.22 );
-        matchGrassCol *= mix( 0.88, 1.06, gTriEarth.g );
-
-        // Subtle dark transitional loam rim between compacted dirt and encroaching grass
-        float loamRim = smoothstep( 0.14, 0.52, ptGrassBlend ) * ( 1.0 - smoothstep( 0.52, 0.90, ptGrassBlend ) );
-        ptCol = mix( ptCol, ptCol * vec3( 0.76, 0.72, 0.65 ), loamRim * 0.45 );
-        ptCol = mix( ptCol, matchGrassCol, ptGrassBlend );
-
-        diffuseColor.rgb *= ptCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float ptR = sampleTriplanarR( uPathRough, vPathWorldPos, ptN, 1.32 );
-        float gR = sampleTriplanarR( uTerrainRough, vPathWorldPos, ptN, 0.72 );
-        float pathRough = clamp( ptR * mix( 0.96, 1.04, ptMacro ) - ptCenter * 0.08, 0.76, 0.97 );
-        float grassRough = clamp( 0.92 * mix( 0.86, 1.06, gR ), 0.80, 0.97 );
-        roughnessFactor = mix( pathRough, grassRough, ptGrassBlend );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float ptBumpH = sampleTriplanarR( uPathBump, vPathWorldPos, ptN, 1.42 );
-        float ptBumpAmt = mix( 0.030, 0.020, ptCenter * 0.65 ) * ( 1.0 - ptGrassBlend * 0.65 );
-        normal = applyTriplanarBump( -vViewPosition, normal, ptBumpH, ptBumpAmt );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'world-dirt-path-v2';
-  contourSystem.attachToMaterial(mat);
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// Neutral architectural clay shader for MAT_CAMINHO in Maquete Branca mode:
-// Preserves clean trail legibility (#dad5cb) while softly feathering organic edges into #edeae2 ground.
-function createClayPathMaterial(pathData) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.91,
-    metalness: 0.0,
-    envMapIntensity: 0.26,
-  });
-
-  const blendWidth = pathData?.blendWidth ?? 0.18;
-  const maxMaskWorldDist = pathData?.refMaxWorldDist ?? 0.45;
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uPathMask = { value: pathData?.hasPath ? pathData.pathMaskTexture : emptyHydrologyTexture };
-    shader.uniforms.uPathBounds = { value: pathData?.hasPath ? pathData.bounds : new THREE.Vector4(-5, -5, 10, 10) };
-    shader.uniforms.uPathBlendWidth = { value: blendWidth };
-    shader.uniforms.uPathMaxWorldDist = { value: maxMaskWorldDist };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute float aEdgeDist;
-        varying vec3 vClayPathWorldPos;
-        varying float vClayPathEdgeDist;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosCP = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosCP = instanceMatrix * wPosCP;
-        #endif
-        wPosCP = modelMatrix * wPosCP;
-        vClayPathWorldPos = wPosCP.xyz;
-        vClayPathEdgeDist = aEdgeDist;
-        vec4 mvPosition = viewMatrix * wPosCP;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uPathMask;
-        uniform vec4 uPathBounds;
-        uniform float uPathBlendWidth;
-        uniform float uPathMaxWorldDist;
-        varying vec3 vClayPathWorldPos;
-        varying float vClayPathEdgeDist;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec2 cpUv = clamp( ( vClayPathWorldPos.xz - uPathBounds.xy ) / uPathBounds.zw, 0.0, 1.0 );
-        vec4 cpMask = texture2D( uPathMask, cpUv );
-        float cpEffDist = max( vClayPathEdgeDist, cpMask.b * uPathMaxWorldDist );
-        float cpN1 = fbm2D( vClayPathWorldPos.xz * 2.15 + vec2( 11.4, -6.2 ) );
-        float cpN2 = fbm2D( vClayPathWorldPos.xz * 5.6 + vec2( -4.3, 19.7 ) );
-        float cpWarp = ( cpN1 - 0.5 ) * 0.55 + ( cpN2 - 0.5 ) * 0.25;
-        float cpNormEdge = cpEffDist / max( uPathBlendWidth, 0.06 );
-        float cpEdgeBlend = ( 1.0 - smoothstep( 0.0, 1.15, cpNormEdge + cpWarp * 0.85 ) )
-          * ( 1.0 - smoothstep( 0.28, 0.72, cpMask.r ) );
-        vec3 clayPathBase = vec3( 0.845, 0.824, 0.785 );
-        vec3 clayGroundCol = vec3( 0.929, 0.918, 0.886 );
-        diffuseColor.rgb *= mix( clayPathBase, clayGroundCol, smoothstep( 0.08, 0.92, cpEdgeBlend ) );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'clay-dirt-path-v1';
-  contourSystem.attachToMaterial(mat);
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// World-space vertical dark bark material (MAT_TRONCO) with subtle base darkening near ground
-function createDarkBarkMaterial(baseY, heightSpan) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.93,
-    metalness: 0.0,
-    envMapIntensity: 0.24,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uBarkMap = { value: barkTextures.map };
-    shader.uniforms.uBarkBump = { value: barkTextures.bumpMap };
-    shader.uniforms.uBarkRough = { value: barkTextures.roughnessMap };
-    shader.uniforms.uTrunkBaseY = { value: baseY };
-    shader.uniforms.uTrunkSpan = { value: Math.max(heightSpan, 0.25) };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vBarkWorldPos;
-        varying vec3 vBarkWorldNormal;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosDkB = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosDkB = instanceMatrix * wPosDkB;
-        #endif
-        wPosDkB = modelMatrix * wPosDkB;
-        vBarkWorldPos = wPosDkB.xyz;
-        vBarkWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vec4 mvPosition = viewMatrix * wPosDkB;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uBarkMap;
-        uniform sampler2D uBarkBump;
-        uniform sampler2D uBarkRough;
-        uniform float uTrunkBaseY;
-        uniform float uTrunkSpan;
-        varying vec3 vBarkWorldPos;
-        varying vec3 vBarkWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 bkN = normalize( vBarkWorldNormal );
-        vec3 bkPosScaled = vec3( vBarkWorldPos.x * 2.4, vBarkWorldPos.y * 1.15, vBarkWorldPos.z * 2.4 );
-        vec3 bkCol = sampleTriplanarRGB( uBarkMap, bkPosScaled, bkN, 1.0 );
-        float bkBaseNoise = fbm2D( vBarkWorldPos.xz * 3.8 + vec2( vBarkWorldPos.y * 1.6, 4.2 ) );
-        float hAboveRoot = clamp( ( vBarkWorldPos.y - uTrunkBaseY ) / uTrunkSpan, 0.0, 1.0 );
-        float rootDark = ( 1.0 - smoothstep( 0.0, 0.26, hAboveRoot + ( bkBaseNoise - 0.5 ) * 0.08 ) );
-        bkCol *= mix( 1.0, 0.74, rootDark );
-        diffuseColor.rgb *= bkCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float bkR = sampleTriplanarR( uBarkRough, bkPosScaled, bkN, 1.0 );
-        roughnessFactor = clamp( mix( bkR, 0.97, rootDark * 0.65 ), 0.82, 0.98 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float bkBumpH = sampleTriplanarR( uBarkBump, bkPosScaled, bkN, 1.0 );
-        normal = applyTriplanarBump( -vViewPosition, normal, bkBumpH, 0.032 );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'world-dark-bark-v1';
-  mat.needsUpdate = true;
-  return mat;
-}
-
-// World-space pale Birch / Eucalyptus bark material (MAT_TRONCO_CLARO / TRONCO_CLARO_)
-// Zero stretching on thin branches + darker rougher corky bark near the roots
-function createLightBarkMaterial(baseY, heightSpan) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.84,
-    metalness: 0.0,
-    envMapIntensity: 0.28,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uLightBarkMap = { value: lightBarkTextures.map };
-    shader.uniforms.uLightBarkBump = { value: lightBarkTextures.bumpMap };
-    shader.uniforms.uLightBarkRough = { value: lightBarkTextures.roughnessMap };
-    shader.uniforms.uTrunkBaseY = { value: baseY };
-    shader.uniforms.uTrunkSpan = { value: Math.max(heightSpan, 0.25) };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        varying vec3 vLBarkWorldPos;
-        varying vec3 vLBarkWorldNormal;`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPosLtB = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          wPosLtB = instanceMatrix * wPosLtB;
-        #endif
-        wPosLtB = modelMatrix * wPosLtB;
-        vLBarkWorldPos = wPosLtB.xyz;
-        vLBarkWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
-        vec4 mvPosition = viewMatrix * wPosLtB;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        ${GLSL_TRIPLANAR_HELPERS}
-        uniform sampler2D uLightBarkMap;
-        uniform sampler2D uLightBarkBump;
-        uniform sampler2D uLightBarkRough;
-        uniform float uTrunkBaseY;
-        uniform float uTrunkSpan;
-        varying vec3 vLBarkWorldPos;
-        varying vec3 vLBarkWorldNormal;`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 lbN = normalize( vLBarkWorldNormal );
-        // Horizontal wrap in world coordinates so birch lenticels stay horizontal and never stretch on thin twigs
-        vec3 lbBlend = pow( abs( lbN ), vec3( 4.0 ) );
-        lbBlend /= max( lbBlend.x + lbBlend.y + lbBlend.z, 0.0001 );
-        vec2 lbUvX = vec2( vLBarkWorldPos.z * 2.1, vLBarkWorldPos.y * 1.45 );
-        vec2 lbUvZ = vec2( vLBarkWorldPos.x * 2.1, vLBarkWorldPos.y * 1.45 );
-        vec2 lbUvY = vec2( vLBarkWorldPos.x * 2.1, vLBarkWorldPos.z * 2.1 );
-
-        vec3 lbCol = texture2D( uLightBarkMap, lbUvX ).rgb * lbBlend.x
-                   + texture2D( uLightBarkMap, lbUvY ).rgb * lbBlend.y
-                   + texture2D( uLightBarkMap, lbUvZ ).rgb * lbBlend.z;
-
-        float lbNoise = fbm2D( vLBarkWorldPos.xz * 4.5 + vec2( vLBarkWorldPos.y * 2.2, 9.1 ) );
-        float lbHeight = clamp( ( vLBarkWorldPos.y - uTrunkBaseY ) / uTrunkSpan, 0.0, 1.0 );
-        // Darker, rougher corky root collar near the base of birch/eucalyptus trunks
-        float lbRootMask = 1.0 - smoothstep( 0.0, 0.22, lbHeight + ( lbNoise - 0.5 ) * 0.09 );
-        vec3 corkyRootCol = vec3( 0.34, 0.31, 0.27 ) * mix( 0.85, 1.12, lbNoise );
-        lbCol = mix( lbCol, corkyRootCol, lbRootMask * 0.72 );
-        diffuseColor.rgb *= lbCol;`
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-        float lbR = texture2D( uLightBarkRough, lbUvX ).r * lbBlend.x
-                  + texture2D( uLightBarkRough, lbUvY ).r * lbBlend.y
-                  + texture2D( uLightBarkRough, lbUvZ ).r * lbBlend.z;
-        roughnessFactor = clamp( mix( lbR, 0.96, lbRootMask * 0.78 ), 0.74, 0.98 );`
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
-        float lbB = texture2D( uLightBarkBump, lbUvX ).r * lbBlend.x
-                  + texture2D( uLightBarkBump, lbUvY ).r * lbBlend.y
-                  + texture2D( uLightBarkBump, lbUvZ ).r * lbBlend.z;
-        float lbBumpAmt = mix( 0.022, 0.044, lbRootMask );
-        normal = applyTriplanarBump( -vViewPosition, normal, lbB, lbBumpAmt );`
-      );
-  };
-  mat.customProgramCacheKey = () => 'world-light-birch-bark-v1';
-  mat.needsUpdate = true;
-  return mat;
-}
+// Path & bark world-space shaders extracted to js/surfaceShaders.js & js/vegetationShaders.js
 
 // Grass & wildflower geometry/materials extracted to js/grass.js (createGrassSystem)
 
@@ -6756,7 +5185,7 @@ function scatterShorelineDetails(terrainMeshes, hydro, parentGroup, waterBankDat
 
   if (pebbleEntries.length > 0) {
     const pebbleGeo = new THREE.IcosahedronGeometry(basePebbleRadius, 1);
-    const instPebbles = new THREE.InstancedMesh(pebbleGeo, pebbleMaterial, pebbleEntries.length);
+    const instPebbles = new THREE.InstancedMesh(pebbleGeo, materialSystem.shared.pebbleMaterial, pebbleEntries.length);
     instPebbles.name = 'Procedural_Shore_Pebbles';
     instPebbles.castShadow = true;
     instPebbles.receiveShadow = true;
@@ -6783,7 +5212,7 @@ function scatterShorelineDetails(terrainMeshes, hydro, parentGroup, waterBankDat
     }
     instPebbles.instanceMatrix.needsUpdate = true;
     if (instPebbles.instanceColor) instPebbles.instanceColor.needsUpdate = true;
-    instPebbles.userData.originalMaterial = pebbleMaterial;
+    instPebbles.userData.originalMaterial = materialSystem.shared.pebbleMaterial;
     instPebbles.userData.isPathStone = true;
     instPebbles.userData.texturedInstanceColors = texturedColors;
     instPebbles.userData.clayInstanceColors = clayColors;
@@ -6800,7 +5229,7 @@ function scatterShorelineDetails(terrainMeshes, hydro, parentGroup, waterBankDat
       side: THREE.DoubleSide,
       envMapIntensity: 0.24,
     });
-    attachWindShader(reedMat, { amplitude: 0.028, heightRef: 0.18, mode: 'grass' });
+    materialSystem.attachWindShader(reedMat, { amplitude: 0.028, heightRef: 0.18, mode: 'grass' });
 
     const instReeds = new THREE.InstancedMesh(reedGeo, reedMat, reedTransforms.length);
     instReeds.name = 'Procedural_Shore_Reeds';
@@ -6846,7 +5275,7 @@ function scatterShorelineDetails(terrainMeshes, hydro, parentGroup, waterBankDat
       side: THREE.DoubleSide,
       envMapIntensity: 0.24,
     });
-    attachWindShader(cattailMat, { amplitude: 0.032, heightRef: 0.24, mode: 'grass' });
+    materialSystem.attachWindShader(cattailMat, { amplitude: 0.032, heightRef: 0.24, mode: 'grass' });
 
     const instCattails = new THREE.InstancedMesh(cattailGeo, cattailMat, cattailTransforms.length);
     instCattails.name = 'Procedural_Shore_Cattails';
@@ -6939,101 +5368,6 @@ function createFoliageClusterGeometry() {
   return geom;
 }
 
-// Broadleaf foliage material with smooth radial canopy normals (no dark backfaces), lively flutter & warm sunlit lift
-function createCanopyFoliageMaterial() {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: foliageClusterTexture,
-    alphaTest: 0.45,
-    roughness: 0.87,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.42,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedAnimUniforms.uTime;
-    shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
-    shader.uniforms.uSunDir = sharedAnimUniforms.uSunDir;
-    shader.uniforms.uSunWarmth = sharedAnimUniforms.uSunWarmth;
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute vec3 aCanopyNormal;
-        uniform float uTime;
-        uniform float uWindStrength;
-        varying vec3 vLeafWorldPos;
-        varying vec3 vCanopyWorldNormal;`
-      )
-      .replace(
-        '#include <defaultnormal_vertex>',
-        `#include <defaultnormal_vertex>
-        // Use smooth outward canopy normal so lighting flows continuously across the whole tree volume
-        transformedNormal = normalize( mat3( viewMatrix ) * aCanopyNormal );`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wLeaf = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          vec4 instOrg = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-          wLeaf = modelMatrix * instanceMatrix * wLeaf;
-        #else
-          vec4 instOrg = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-          wLeaf = modelMatrix * wLeaf;
-        #endif
-        float pLeaf = instOrg.x * 2.3 + instOrg.y * 1.9 + instOrg.z * 2.5;
-        float canopyWave = sin( uTime * ( 1.55 + uWindStrength * 1.05 ) + pLeaf );
-        float leafFlutter = sin( uTime * ( 4.1 + uWindStrength * 1.75 ) + pLeaf * 3.1 + transformed.x * 7.2 ) * 0.44;
-        float amp = ( 0.0065 + uWindStrength * 0.022 ) * ( 0.42 + length( transformed ) );
-        wLeaf.x += ( canopyWave + leafFlutter ) * amp;
-        wLeaf.z += cos( uTime * ( 1.35 + uWindStrength * 0.82 ) + pLeaf * 1.4 ) * amp * 0.68;
-        wLeaf.y += sin( uTime * ( 3.1 + uWindStrength * 1.25 ) + pLeaf * 2.1 ) * amp * 0.3;
-
-        vLeafWorldPos = wLeaf.xyz;
-        vCanopyWorldNormal = normalize( aCanopyNormal );
-
-        vec4 mvPosition = viewMatrix * wLeaf;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform vec3 uSunDir;
-        uniform float uSunWarmth;
-        varying vec3 vLeafWorldPos;
-        varying vec3 vCanopyWorldNormal;`
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
-        `#include <normal_fragment_begin>
-        // Prevent DoubleSide backface flip from creating dark noisy leaf confetti
-        normal = normalize( vNormal );`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 sunW = normalize( uSunDir );
-        vec3 cNormW = normalize( vCanopyWorldNormal );
-        // Soft volumetric wrap illumination + warm sunlit translucency (never crushes to black)
-        float sunWrap = clamp( dot( cNormW, sunW ) * 0.5 + 0.5, 0.0, 1.0 );
-        float skyUp = clamp( cNormW.y * 0.5 + 0.5, 0.0, 1.0 );
-        vec3 viewW = normalize( cameraPosition - vLeafWorldPos );
-        float backSun = pow( clamp( dot( viewW, -sunW ), 0.0, 1.0 ), 2.4 );
-
-        diffuseColor.rgb *= mix( 0.92, 1.18, sunWrap * 0.65 + skyUp * 0.35 );
-        vec3 warmGlow = vec3( 0.14, 0.19, 0.06 ) * ( 0.28 + 0.72 * backSun ) * sunWrap * uSunWarmth;
-        diffuseColor.rgb += warmGlow;`
-      );
-  };
-  mat.customProgramCacheKey = () => 'canopy-broadleaf-cutout-v3';
-  mat.needsUpdate = true;
-  return mat;
-}
-
 // Drooping 3D conifer bough / pine frond geometry (anchored near origin, arching outward along +Z)
 function createPineFrondGeometry() {
   const positions = [];
@@ -7084,100 +5418,6 @@ function createPineFrondGeometry() {
   geom.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   return geom;
-}
-
-// Conifer needle frond material with smooth radial normals, cadenced slower wind sway & cool spruce-pine shading
-function createPineCanopyMaterial() {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: pineFrondTexture,
-    alphaTest: 0.45,
-    roughness: 0.88,
-    metalness: 0.0,
-    side: THREE.DoubleSide,
-    envMapIntensity: 0.36,
-  });
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = sharedAnimUniforms.uTime;
-    shader.uniforms.uWindStrength = sharedAnimUniforms.uWindStrength;
-    shader.uniforms.uSunDir = sharedAnimUniforms.uSunDir;
-    shader.uniforms.uSunWarmth = sharedAnimUniforms.uSunWarmth;
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute vec3 aCanopyNormal;
-        uniform float uTime;
-        uniform float uWindStrength;
-        varying vec3 vPineWorldPos;
-        varying vec3 vPineWorldNormal;`
-      )
-      .replace(
-        '#include <defaultnormal_vertex>',
-        `#include <defaultnormal_vertex>
-        transformedNormal = normalize( mat3( viewMatrix ) * aCanopyNormal );`
-      )
-      .replace(
-        '#include <project_vertex>',
-        `vec4 wPine = vec4( transformed, 1.0 );
-        #ifdef USE_INSTANCING
-          vec4 instOrgP = modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-          wPine = modelMatrix * instanceMatrix * wPine;
-        #else
-          vec4 instOrgP = modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );
-          wPine = modelMatrix * wPine;
-        #endif
-        // Cadenced, heavier conifer sway concentrated toward outer bough tips
-        float tipWeight = clamp( transformed.z, 0.0, 1.1 );
-        float pPine = instOrgP.x * 1.45 + instOrgP.y * 1.2 + instOrgP.z * 1.55;
-        float sway = sin( uTime * ( 0.95 + uWindStrength * 0.58 ) + pPine )
-                   + 0.22 * sin( uTime * ( 2.1 + uWindStrength * 0.9 ) + pPine * 2.1 );
-        float amp = ( 0.005 + uWindStrength * 0.017 ) * ( 0.25 + tipWeight );
-        wPine.x += sway * amp;
-        wPine.z += cos( uTime * ( 0.82 + uWindStrength * 0.48 ) + pPine * 1.2 ) * amp * 0.6;
-        wPine.y -= abs( sway ) * amp * 0.16;
-
-        vPineWorldPos = wPine.xyz;
-        vPineWorldNormal = normalize( aCanopyNormal );
-
-        vec4 mvPosition = viewMatrix * wPine;
-        gl_Position = projectionMatrix * mvPosition;`
-      );
-
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform vec3 uSunDir;
-        uniform float uSunWarmth;
-        varying vec3 vPineWorldPos;
-        varying vec3 vPineWorldNormal;`
-      )
-      .replace(
-        '#include <normal_fragment_begin>',
-        `#include <normal_fragment_begin>
-        normal = normalize( vNormal );`
-      )
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        vec3 sunP = normalize( uSunDir );
-        vec3 cNormP = normalize( vPineWorldNormal );
-        float sunWrapP = clamp( dot( cNormP, sunP ) * 0.5 + 0.5, 0.0, 1.0 );
-        float skyUpP = clamp( cNormP.y * 0.5 + 0.5, 0.0, 1.0 );
-        vec3 viewP = normalize( cameraPosition - vPineWorldPos );
-        float backSunP = pow( clamp( dot( viewP, -sunP ), 0.0, 1.0 ), 2.6 );
-
-        diffuseColor.rgb *= mix( 0.88, 1.16, sunWrapP * 0.64 + skyUpP * 0.36 );
-        vec3 pineGlow = vec3( 0.07, 0.14, 0.10 ) * ( 0.25 + 0.75 * backSunP ) * sunWrapP * uSunWarmth;
-        diffuseColor.rgb += pineGlow;`
-      );
-  };
-  mat.customProgramCacheKey = () => 'canopy-pine-conifer-v1';
-  mat.needsUpdate = true;
-  return mat;
 }
 
 // Replace MAT_COPA_PINHEIRO / PINHEIRO_ guide cones with tiered drooping conifer boughs
@@ -7362,7 +5602,7 @@ function scatterPineCanopies(pineEntries, parentGroup) {
     'aCanopyNormal',
     new THREE.InstancedBufferAttribute(new Float32Array(canopyNormals), 3)
   );
-  const pineMat = createPineCanopyMaterial();
+  const pineMat = materialSystem.createPineCanopyMaterial();
   const instanced = new THREE.InstancedMesh(pineGeo, pineMat, transforms.length);
   instanced.name = 'Procedural_MAT_COPA_PINHEIRO_Foliage';
   instanced.castShadow = true;
@@ -7562,7 +5802,7 @@ function scatterCanopyFoliage(canopyEntries, parentGroup) {
     'aCanopyNormal',
     new THREE.InstancedBufferAttribute(new Float32Array(canopyNormals), 3)
   );
-  const foliageMat = createCanopyFoliageMaterial();
+  const foliageMat = materialSystem.createCanopyFoliageMaterial();
   const instanced = new THREE.InstancedMesh(foliageGeo, foliageMat, transforms.length);
   instanced.name = 'Procedural_MAT_COPA_Broadleaf_Foliage';
   instanced.castShadow = true;
@@ -7673,9 +5913,10 @@ function clearDynamicSceneState() {
     }
   }
   if (activeDynamicState.soilCutGeologicalMat) {
-    disposeMaterialSafe(activeDynamicState.soilCutGeologicalMat);
+    materialSystem.disposeMaterialSafe(activeDynamicState.soilCutGeologicalMat);
     activeDynamicState.soilCutGeologicalMat = null;
   }
+  materialSystem.onModelDisposed();
   waterSystem.clearSplashes();
   waterSystem.resetRipples();
   activeDynamicState.waterMeshes.length = 0;
@@ -7884,40 +6125,16 @@ function processSemanticModel(modelRoot, gltfScene, projectName) {
 
   // Prepare relief-aligned top elevation attributes & geological material for MAT_CORTE_SOLO
   const soilCutBucket = markerBuckets.get('MAT_CORTE_SOLO') || [];
-  let modelSoilCutGeoMat = soilCutGeologicalMaterial;
-  if (soilCutBucket.length > 0) {
-    const { cutMinY, refCutHeight } = prepareSoilCutReliefGeometry(soilCutBucket, hydrology);
-    modelSoilCutGeoMat = createSoilCutGeologicalMaterial(cutMinY, refCutHeight);
+  const { modelSoilCutGeoMat, hasCustomSoilCutMat } = materialSystem.prepareSoilCutForModel(
+    soilCutBucket,
+    hydrology
+  );
+  if (hasCustomSoilCutMat) {
     activeDynamicState.soilCutGeologicalMat = modelSoilCutGeoMat;
   }
 
   // Extract representative site grass & terrain colors so both shaders blend seamlessly across seams
-  const extractPaletteColor = (meshes, fallbackHex) => {
-    for (const m of meshes) {
-      const mat = Array.isArray(m.userData.originalMaterial)
-        ? m.userData.originalMaterial[0]
-        : m.userData.originalMaterial;
-      if (mat?.color && mat.color.getHex() !== 0xffffff) {
-        return mat.color.clone();
-      }
-    }
-    return new THREE.Color(fallbackHex);
-  };
-  const enrichMossGroundColor = (rawCol) => {
-    const hsl = { h: 0, s: 0, l: 0 };
-    rawCol.getHSL(hsl);
-    const enriched = new THREE.Color().setHSL(
-      THREE.MathUtils.clamp(hsl.h, 0.21, 0.30),
-      THREE.MathUtils.clamp(Math.max(hsl.s, 0.36), 0.34, 0.50),
-      THREE.MathUtils.clamp(hsl.l * 0.72, 0.17, 0.25)
-    );
-    // Anchor gently toward rich mossy olive (#3b5723) so pastel SketchUp greens never show pale gaps
-    return enriched.lerp(new THREE.Color(0x3b5723), 0.38);
-  };
-  const groundPalette = {
-    grassColor: enrichMossGroundColor(extractPaletteColor(grassPreMeshes, 0x3b5723)),
-    terrainColor: extractPaletteColor(terrainPreMeshes, 0x7c6852),
-  };
+  const groundPalette = extractGroundPalette(grassPreMeshes, terrainPreMeshes);
 
   // Build ground/plinth footprint box (excluding overhanging tree canopies) for accurate water cut-edge detection
   const waterCutBox = new THREE.Box3();
@@ -7932,226 +6149,48 @@ function processSemanticModel(modelRoot, gltfScene, projectName) {
       ? buildWaterBankField(waterPreMeshes, effectiveWaterCutBox, activeDynamicState.disposableTextures)
       : { hasBanks: false, bankSegments: [] };
 
-  // Pass 2: Apply semantic materials, vertex treatments & collect scatter/emitter targets
-  const grassMeshes = [];
-  const parkGrassMeshes = [];
-  const terrainMeshes = [];
-  const asphaltMeshes = [];
-  const sidewalkMeshes = [];
-  const canopyEntries = [];
-  const pineCanopyEntries = [];
-  const warmLightMeshes = [];
-  const coolLightMeshes = [];
+  // Pass 2: Apply semantic materials, vertex treatments & collect scatter/emitter targets (js/materials.js)
   const glassMeshes = [];
   gltfScene.traverse((n) => {
     if (n.isMesh && n.userData?.isGlass) glassMeshes.push(n);
   });
 
-  for (const { node, tag } of taggedMeshes) {
-    const origMat = Array.isArray(node.userData.originalMaterial)
-      ? node.userData.originalMaterial[0]
-      : node.userData.originalMaterial;
+  const {
+    grassMeshes,
+    parkGrassMeshes,
+    terrainMeshes,
+    asphaltMeshes,
+    sidewalkMeshes,
+    canopyEntries,
+    pineCanopyEntries,
+    warmLightMeshes,
+    coolLightMeshes,
+    waterMaterials,
+    waterMeshes,
+    soilCutMeshes,
+    baseCanopyMeshes,
+    smokeSystems,
+  } = materialSystem.applySemanticMaterials({
+    taggedMeshes,
+    modelRoot,
+    hydrology,
+    waterBankData,
+    pathData,
+    treeSoilData,
+    groundPalette,
+    effectiveWaterCutBox,
+    modelSoilCutGeoMat,
+    isSoilGeological,
+    collectMeshWorldVertices,
+    computePrincipalAxisXZ,
+    createSmokeEmitter,
+  });
 
-    switch (tag) {
-      case 'MAT_ASFALTO': {
-        const roadPts = collectMeshWorldVertices(node, true);
-        const roadPca = computePrincipalAxisXZ(roadPts);
-        const asphaltMat = createAsphaltMaterial(roadPca.axis);
-        node.material = asphaltMat;
-        node.userData.originalMaterial = asphaltMat;
-        node.userData.semanticTag = tag;
-        node.userData.isAsphalt = true;
-        node.castShadow = true;
-        node.receiveShadow = true;
-        asphaltMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_CALCADA': {
-        const sidewalkMat = createSidewalkMaterial();
-        node.material = sidewalkMat;
-        node.userData.originalMaterial = sidewalkMat;
-        node.userData.semanticTag = tag;
-        node.userData.isSidewalk = true;
-        node.castShadow = true;
-        node.receiveShadow = true;
-        sidewalkMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_CAMINHO': {
-        const pathMat = createPathMaterial(pathData, groundPalette);
-        const clayPathMat = createClayPathMaterial(pathData);
-        node.material = pathMat;
-        node.userData.originalMaterial = pathMat;
-        node.userData.clayMaterial = clayPathMat;
-        node.userData.semanticTag = tag;
-        node.userData.isPath = true;
-        node.castShadow = true;
-        node.receiveShadow = true;
-        break;
-      }
-
-      case 'MAT_GRAMA_PARQUE':
-      case 'MAT_GRAMA': {
-        const grassBase = createSeamlessGroundMaterial(origMat, 'grass', hydrology, groundPalette, treeSoilData, waterBankData);
-        node.material = grassBase;
-        node.userData.originalMaterial = grassBase;
-        node.userData.semanticTag = tag;
-        node.userData.isContourGround = true;
-        grassMeshes.push(node);
-        if (tag === 'MAT_GRAMA_PARQUE') parkGrassMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_TERRENO': {
-        const terrainMat = createSeamlessGroundMaterial(origMat, 'terrain', hydrology, groundPalette, treeSoilData, waterBankData);
-        node.material = terrainMat;
-        node.userData.originalMaterial = terrainMat;
-        node.userData.semanticTag = tag;
-        node.userData.isContourGround = true;
-        terrainMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_AGUA': {
-        annotateWaterCutBorderAttribute(node, effectiveWaterCutBox);
-        const waterMat = waterSystem.createWaterMaterial(hydrology, waterBankData);
-        node.material = waterMat;
-        node.userData.originalMaterial = waterMat;
-        node.userData.semanticTag = tag;
-        node.userData.isWater = true;
-        node.castShadow = false;
-        node.receiveShadow = true;
-        activeDynamicState.waterMaterials.push(waterMat);
-        activeDynamicState.waterMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_PEDRA':
-      case 'PEDRA_': {
-        const rockMat = createRockMaterial(hydrology);
-        node.material = rockMat;
-        node.userData.originalMaterial = rockMat;
-        node.userData.semanticTag = tag;
-        break;
-      }
-
-      case 'MAT_CORTE_SOLO': {
-        const activeCutMat = isSoilGeological ? modelSoilCutGeoMat : soilCutSmoothMaterial;
-        node.material = activeCutMat;
-        node.userData.originalMaterial = activeCutMat;
-        node.userData.semanticTag = tag;
-        activeDynamicState.soilCutMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_COPA_PINHEIRO':
-      case 'PINHEIRO_': {
-        // Hide guide cone/volume; replaced by layered drooping conifer boughs/fronds
-        node.visible = false;
-        node.castShadow = false;
-        node.receiveShadow = false;
-        node.userData.semanticTag = tag;
-        node.userData.isHiddenCanopyBase = true;
-        activeDynamicState.baseCanopyMeshes.push(node);
-        pineCanopyEntries.push({ mesh: node });
-        break;
-      }
-
-      case 'MAT_COPA':
-      case 'MAT_COPA_FOLHOSA':
-      case 'COPA_': {
-        // Hide guide volume; replaced by rounded organic broadleaf clusters
-        const sourceColor = origMat?.color ? origMat.color.clone() : null;
-        node.visible = false;
-        node.castShadow = false;
-        node.receiveShadow = false;
-        node.userData.semanticTag = tag;
-        node.userData.isHiddenCanopyBase = true;
-        activeDynamicState.baseCanopyMeshes.push(node);
-        canopyEntries.push({ mesh: node, sourceColor });
-        break;
-      }
-
-      case 'MAT_TRONCO': {
-        const tBox = new THREE.Box3().setFromObject(node);
-        const tBaseY = tBox.isEmpty() ? 0 : tBox.min.y;
-        const tSpan = tBox.isEmpty() ? 1 : Math.max(tBox.max.y - tBox.min.y, 0.25);
-        const darkBarkMat = createDarkBarkMaterial(tBaseY, tSpan);
-        node.material = darkBarkMat;
-        node.userData.originalMaterial = darkBarkMat;
-        node.userData.semanticTag = tag;
-        node.userData.isTrunk = true;
-        node.castShadow = true;
-        node.receiveShadow = true;
-        break;
-      }
-
-      case 'MAT_TRONCO_CLARO':
-      case 'TRONCO_CLARO_': {
-        const tBox = new THREE.Box3().setFromObject(node);
-        const tBaseY = tBox.isEmpty() ? 0 : tBox.min.y;
-        const tSpan = tBox.isEmpty() ? 1 : Math.max(tBox.max.y - tBox.min.y, 0.25);
-        const lightBarkMat = createLightBarkMaterial(tBaseY, tSpan);
-        node.material = lightBarkMat;
-        node.userData.originalMaterial = lightBarkMat;
-        node.userData.semanticTag = tag;
-        node.userData.isTrunk = true;
-        node.castShadow = true;
-        node.receiveShadow = true;
-        break;
-      }
-
-      case 'MAT_LUZ_QUENTE': {
-        node.userData.semanticTag = tag;
-        warmLightMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_LUZ_FRIA':
-      case 'LUZ_': {
-        node.userData.semanticTag = tag;
-        coolLightMeshes.push(node);
-        break;
-      }
-
-      case 'MAT_FUMACA':
-      case 'FUMACA_': {
-        const sBox = new THREE.Box3().setFromObject(node);
-        node.visible = false;
-        node.castShadow = false;
-        node.receiveShadow = false;
-        node.userData.semanticTag = tag;
-        if (!sBox.isEmpty()) {
-          const origin = sBox.getCenter(new THREE.Vector3());
-          origin.y = sBox.max.y;
-          const emitter = createSmokeEmitter(origin, modelRoot);
-          activeDynamicState.smokeSystems.push(emitter);
-        }
-        break;
-      }
-
-      case 'MAT_ESCALA_HUMANA':
-      case 'ESCALA_HUMANA_': {
-        const hasDistinctColor = origMat?.color && origMat.color.getHex() !== 0xffffff;
-        const scaleMat = new THREE.MeshStandardMaterial({
-          color: hasDistinctColor ? origMat.color.clone() : new THREE.Color(0xf6f4ee),
-          roughness: 0.90,
-          metalness: 0.0,
-          envMapIntensity: 0.22,
-        });
-        node.material = scaleMat;
-        node.userData.originalMaterial = scaleMat;
-        node.userData.semanticTag = tag;
-        node.userData.isScaleFigure = true;
-        break;
-      }
-
-      default:
-        break;
-    }
-  }
+  activeDynamicState.waterMaterials.push(...waterMaterials);
+  activeDynamicState.waterMeshes.push(...waterMeshes);
+  activeDynamicState.soilCutMeshes.push(...soilCutMeshes);
+  activeDynamicState.baseCanopyMeshes.push(...baseCanopyMeshes);
+  activeDynamicState.smokeSystems.push(...smokeSystems);
 
   // Calibrate real-scale elevation base for topographic contour lines from ground/paving meshes
   const contourRefMeshes = [...terrainMeshes, ...grassMeshes, ...pathPreMeshes, ...asphaltMeshes, ...sidewalkMeshes];
@@ -8747,14 +6786,11 @@ function cycleWeatherPreset() {
 // ============================================================================
 
 function applySoilCutMode() {
-  const geoMat = activeDynamicState.soilCutGeologicalMat || soilCutGeologicalMaterial;
-  const targetCutMat = isSoilGeological ? geoMat : soilCutSmoothMaterial;
-  for (const mesh of activeDynamicState.soilCutMeshes) {
-    mesh.userData.originalMaterial = targetCutMat;
-    if (!isClayMode) {
-      mesh.material = targetCutMat;
-    }
-  }
+  materialSystem.applySoilCutMode(activeDynamicState.soilCutMeshes, {
+    isSoilGeological,
+    isClayMode,
+    modelSoilCutGeoMat: activeDynamicState.soilCutGeologicalMat,
+  });
 
   if (dom.soilModeLabel) {
     dom.soilModeLabel.textContent = isSoilGeological ? 'Perfil geológico' : 'Base lisa';
@@ -8977,7 +7013,7 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
       baseMesh.castShadow = !cfg.copasProcedurais;
       baseMesh.receiveShadow = !cfg.copasProcedurais;
       if (!cfg.copasProcedurais) {
-        baseMesh.material = isClayMode ? whiteModelMaterial : baseMesh.userData.originalMaterial;
+        baseMesh.material = isClayMode ? materialSystem.shared.whiteModelMaterial : baseMesh.userData.originalMaterial;
       }
     }
 
@@ -9285,89 +7321,11 @@ function applyMaterialMode() {
   const hideForContours = isContoursEnabled && activeProjectConfig.ocultarGramaCurvas;
   const showGrass = activeProjectConfig.grama && !hideForContours;
 
-  if (activeModelGroup) {
-    activeModelGroup.traverse((node) => {
-      if (!node.isMesh || !node.userData.originalMaterial) return;
-      if (node.userData.isHiddenTrafficRoute || node.userData.isHiddenPedestrianRoute) return;
-      if (node.userData.isHiddenCanopyBase) {
-        if (!activeProjectConfig.copasProcedurais) {
-          node.material = isClayMode ? whiteModelMaterial : node.userData.originalMaterial;
-        }
-        return;
-      }
-      if (
-        node.userData.isTrafficVehicle ||
-        node.userData.isPedestrian ||
-        node.userData.isAnimal ||
-        node.userData.isCloud ||
-        node.userData.isCloudShadow ||
-        node.userData.isButterfly
-      ) {
-        return;
-      }
-      if (node.userData.hideInClayMode) {
-        node.visible = !isClayMode && showGrass;
-        return;
-      }
-      if (node.userData.isMeadowScatter) {
-        node.material = isClayMode ? whiteMeadowMaterial : node.userData.originalMaterial;
-        const targetColors = isClayMode
-          ? node.userData.clayInstanceColors
-          : node.userData.texturedInstanceColors;
-        if (node.instanceColor && targetColors) {
-          node.instanceColor.array.set(targetColors);
-          node.instanceColor.needsUpdate = true;
-        }
-        return;
-      }
-      if (node.userData.isFoliage) {
-        const clayMat = node.userData.foliageType === 'pine' ? whitePineFoliageMaterial : whiteFoliageMaterial;
-        node.material = isClayMode ? clayMat : node.userData.originalMaterial;
-        const targetColors = isClayMode
-          ? node.userData.clayInstanceColors
-          : node.userData.texturedInstanceColors;
-        if (node.instanceColor && targetColors) {
-          node.instanceColor.array.set(targetColors);
-          node.instanceColor.needsUpdate = true;
-        }
-        return;
-      }
-      if (node.userData.isPathStone) {
-        node.material = isClayMode ? whitePathStoneMaterial : node.userData.originalMaterial;
-        const targetColors = isClayMode
-          ? node.userData.clayInstanceColors
-          : node.userData.texturedInstanceColors;
-        if (node.instanceColor && targetColors) {
-          node.instanceColor.array.set(targetColors);
-          node.instanceColor.needsUpdate = true;
-        }
-        return;
-      }
-      if (isClayMode) {
-        if (node.userData.isWater) {
-          node.material = waterSystem.whiteWaterMaterial;
-        } else if (node.userData.isAsphalt) {
-          node.material = whiteAsphaltMaterial;
-        } else if (node.userData.isSidewalk) {
-          node.material = whiteSidewalkMaterial;
-        } else if (node.userData.isPath) {
-          node.material = node.userData.clayMaterial || whitePathMaterial;
-        } else if (node.userData.isContourGround) {
-          node.material = whiteGroundMaterial;
-        } else if (node.userData.isTrunk) {
-          node.material = whiteTrunkMaterial;
-        } else if (node.userData.isGlass) {
-          node.material = whiteGlassMaterial;
-        } else if (node.userData.isScaleFigure) {
-          node.material = whiteScaleMaterial;
-        } else {
-          node.material = whiteModelMaterial;
-        }
-      } else {
-        node.material = node.userData.originalMaterial;
-      }
-    });
-  }
+  materialSystem.applyClayModeToModel(activeModelGroup, {
+    isClayMode,
+    showGrass,
+    copasProcedurais: activeProjectConfig.copasProcedurais,
+  });
 
   urbanLifeSystem.applyClayMode(isClayMode, currentTrafficLightsFactor);
   if (activeDynamicState.cloudSystem) {
@@ -9686,23 +7644,12 @@ function renderDevViewsList(focusViewId = null) {
 }
 
 function disposeMaterialSafe(mat) {
-  if (!mat || SHARED_MATERIALS.has(mat)) return;
-  for (const value of Object.values(mat)) {
-    if (value && value.isTexture && !SHARED_TEXTURES.has(value)) {
-      value.dispose();
-    }
-  }
-  if (mat.userData?.waterNormalMap && !SHARED_TEXTURES.has(mat.userData.waterNormalMap)) {
-    mat.userData.waterNormalMap.dispose();
-  }
-  if (mat.userData?.treeBaseTexture && !SHARED_TEXTURES.has(mat.userData.treeBaseTexture)) {
-    mat.userData.treeBaseTexture.dispose();
-  }
-  mat.dispose();
+  materialSystem.disposeMaterialSafe(mat);
 }
 
 function disposeObject3D(root) {
-  if (root && root === activeModelGroup) {
+  const isActiveModel = Boolean(root && root === activeModelGroup);
+  if (isActiveModel) {
     audioEngine.onModelDisposed();
     waterSystem.clearSplashes();
     waterSystem.resetRipples();
@@ -9745,6 +7692,9 @@ function disposeObject3D(root) {
       disposeMaterialSafe(child.userData.clayMaterial);
     }
   });
+  if (isActiveModel) {
+    materialSystem.onModelDisposed();
+  }
 }
 
 function extractModelStats(modelRoot, rawSize) {
@@ -9969,13 +7919,7 @@ function selectProject(index) {
       // Ensure all meshes (buildings, trees, furniture) cast and receive shadows
       gltf.scene.traverse((node) => {
         if (!node.isMesh) return;
-        const materials = Array.isArray(node.material) ? node.material : [node.material];
-        const isTransparentGlass = materials.every(
-          (mat) =>
-            mat &&
-            (matchesMaterialTag(mat.name, 'MAT_VIDRO') ||
-              (mat.transparent && typeof mat.opacity === 'number' && mat.opacity < 0.72))
-        );
+        const isTransparentGlass = isTransparentGlassMesh(node);
 
         node.userData.originalMaterial = node.material;
         node.userData.isGlass = isTransparentGlass;
