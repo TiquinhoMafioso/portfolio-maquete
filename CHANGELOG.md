@@ -1,5 +1,10 @@
 # Changelog
 
+## V11 — 2026-12-07
+- Concluído o Passo 6 da modularização: extraída a interface pública (`js/ui.js`), o carregador estático/GLB com `Box3` e `disposeObject3D()` (`js/projectLoader.js`) e o controle de modos/qualidade (`js/sceneController.js`), além dos módulos remanescentes (`js/textures.js`, `js/organicTextures.js`, `js/wildlife.js`, `js/siteHydrology.js`, `js/treeSoilAnalysis.js`, `js/pathAnalysis.js`, `js/pathBorderScatter.js`, `js/shorelineGeometry.js`, `js/shorelineScatter.js`, `js/canopyScatter.js`, `js/semanticProcessor.js`, todos ≤ 700 linhas).
+- Reduzido `app.js` de 6.849 para 648 linhas como orquestrador central puro (cena/câmera/renderer/controles, conexão dos módulos em `js/`, `animate()` e `init();` intacto) e garantida leitura estática de `models.json` + `Projetos/<pasta>/projeto.json` no modo público sem depender de endpoints do `server.ps1`.
+- Atualizado o mapa completo de módulos no `GEMINI.md` com todos os módulos ativos e confirmado MIME `application/javascript; charset=utf-8` em `server.ps1` para `/js/ui.js`, `/js/projectLoader.js` e demais módulos.
+
 ## V10 — 2026-12-07
 - Garantida visibilidade irrestrita e alinhamento do botão Play/Pause do horário (`#btnPlayTime`) na visualização pública (sem `?dev=1`), entre o separador de `Carta Solar` e `Hora`, sem nenhuma ocultação condicional em `index.html`, `styles.css`, `js/solar.js` ou `app.js`.
 - Adicionado `flex-wrap: wrap` na `.viewport-dock` e espaçamento balanceado em `.time-play-btn` / `.sun-control` (`styles.css`) para evitar overflow ou corte de botões das pontas em telas intermediárias, com inicialização explícita de `solarSystem.setTimePlaying(false)` em `app.js` e confirmação do clique + atalho `P`.

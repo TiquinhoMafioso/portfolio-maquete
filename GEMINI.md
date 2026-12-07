@@ -1,6 +1,6 @@
 # Manual de Engenharia para Agentes — Portfólio de Arquitetura 3D
 
-Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundler/build step), hospedável estaticamente ou via `server.ps1`. O arquivo `app.js` atua como orquestrador legado em migração gradual para módulos isolados em `js/`.
+Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundler/build step), hospedável estaticamente ou via `server.ps1`. O arquivo `app.js` atua exclusivamente como orquestrador central enxuto (≤ 700 linhas), conectando os módulos especializados em `js/` e executando o loop `animate()`.
 
 ## Mapa de Módulos (`js/`)
 
@@ -17,7 +17,8 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/scaleFigures.js` | Ativo | Escalas humanas, tutores/cães, gatos, ciclistas e lazer em parque (croqui/nanquim, billboarding Y) |
 | `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
 | `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |
-| `js/textures.js` | Planejado | Geradores procedurais de texturas Canvas 2D (albedo/bump/roughness arquitetônicos e geológicos) |
+| `js/textures.js` | Ativo | Fachada de texturas procedurais Canvas 2D (backdrop, rocha, corte de solo, asfalto, calçada e bundle compartilhado) |
+| `js/organicTextures.js` | Ativo | Ruído orgânico JS e texturas procedurais de cascas, terreno, trilhas, fumaça e folhagens cutout |
 | `js/materials.js` | Ativo | Fachada do mapeamento semântico SketchUp → Three.js (`MAT_*`, prefixos, corte de solo, `dispose`) |
 | `js/clayMaterials.js` | Ativo | Materiais base compartilhados e modo Maquete Branca dormente (`ENABLE_WHITE_MODEL = false`) |
 | `js/groundShaders.js` | Ativo | Helpers GLSL triplanares, solo contínuo (`MAT_GRAMA`/`MAT_TERRENO`) e corte geológico (`MAT_CORTE_SOLO`) |
@@ -26,8 +27,18 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/solar.js` | Ativo | Sistema solar 24h, iluminação/neblina, `uNightFactor`, `NORTE_`, clima e Play/Pause (`TIME_PLAY_SPEED`) |
 | `js/solarArc.js` | Ativo | Heliodon 3D (arco solar, bússola, orbes Sol↔Lua) e controlador interativo de drag no canvas |
 | `js/solarMath.js` | Ativo | Efeméride solar pura (NOAA/Spencer), presets de cidade/clima e normalização de ângulo `NORTE_` |
-| `js/wildlife.js` | Planejado | Fauna aérea e partículas atmosféricas (pássaros, borboletas e fumaça) |
-| `js/loader.js` | Planejado | Descoberta (`/api/models`/`models.json`), carregamento `.glb`, enquadramento e `disposeObject3D` |
+| `js/wildlife.js` | Ativo | Fauna aérea e partículas atmosféricas (bando de pássaros, borboletas diurnas e emissores de fumaça) |
+| `js/siteHydrology.js` | Ativo | Mapas espaciais 128×128 de hidrologia, fluxo d'água e transição terreno/grama |
+| `js/treeSoilAnalysis.js` | Ativo | Separação de componentes de troncos e `DataTexture` Float de solo orgânico sob árvores |
+| `js/pathAnalysis.js` | Ativo | Máscara espacial 128×128 e atributo de borda `aEdgeDist` para trilhas `MAT_CAMINHO` |
+| `js/pathBorderScatter.js` | Ativo | Tufos de grama e pedras/seixos embutidos nas margens orgânicas de `MAT_CAMINHO` |
+| `js/shorelineGeometry.js` | Ativo | Geometrias procedurais ciliares (touceiras de juncos e taboas) |
+| `js/shorelineScatter.js` | Ativo | Espalhamento ciliar de seixos rasos/submersos, juncos e taboas nas margens de `MAT_AGUA` |
+| `js/canopyScatter.js` | Ativo | Instanciação procedural de copas folhosas (`MAT_COPA*`) e frondes pendentes de pinheiros (`MAT_COPA_PINHEIRO`) |
+| `js/semanticProcessor.js` | Ativo | Pipeline semântico pós-enquadramento (`processSemanticModel`) e limpeza de estado dinâmico (`clearDynamicSceneState`) |
+| `js/sceneController.js` | Ativo | Aplicação de `ProjectConfig`, modos visuais (tráfego, curvas, corte de solo, som) e presets de qualidade |
+| `js/ui.js` | Ativo | Interface pública: lista lateral de projetos, Ficha Técnica, vistas, overlays, barra inferior e atalhos (`1–9`, `C`, `T`, `R`, `P`, `V`, `S`) |
+| `js/projectLoader.js` | Ativo | Descoberta estática (`models.json` + `Projetos/<pasta>/projeto.json`), `GLTFLoader`/`DRACOLoader`, `Box3` e `disposeObject3D()` |
 | `js/devPanel.js` | Ativo | Controlador do painel de curadoria `?dev=1`, exibição condicional e bindings exclusivos de UI |
 | `js/devSync.js` | Ativo | Registro DOM de `#dev-panel` e sincronização bidirecional de `config`, `fichaTecnica`, Norte e Carta Solar |
 | `js/devTools.js` | Ativo | Métricas `.glb`, editor de vistas (`views.js`), status DEV e persistência (`POST /api/save-config`, JSON e link público) |
