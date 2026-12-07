@@ -27,18 +27,12 @@ import {
 } from './js/contours.js';
 import {
   DEFAULT_GRASS_CONFIG,
-  GRASS_DENSITY_MAX,
-  GRASS_DENSITY_MIN,
-  GRASS_HEIGHT_MAX,
-  GRASS_HEIGHT_MIN,
   createGrassSystem,
   normalizeGrassConfig,
 } from './js/grass.js';
 import { createScaleFiguresSystem } from './js/scaleFigures.js';
 import {
   DEFAULT_LIGHTING_CONFIG,
-  LIGHTING_INTENSITY_MAX,
-  LIGHTING_INTENSITY_MIN,
   createLightingSystem,
   normalizeLightingConfig,
 } from './js/lighting.js';
@@ -71,6 +65,7 @@ import {
   formatHour,
   readRawNorthAngleDeg,
 } from './js/solar.js';
+import { createDevPanelController } from './js/devPanel.js';
 
 const MODELS_FOLDER = 'Projetos';
 const TARGET_MODEL_SIZE = 10;
@@ -268,11 +263,6 @@ const dom = {
   fichaPessoas: document.getElementById('ficha-pessoas'),
   fichaAno: document.getElementById('ficha-ano'),
   fichaSoftwares: document.getElementById('ficha-softwares'),
-  metaFilename: document.getElementById('meta-filename'),
-  metaFilesize: document.getElementById('meta-filesize'),
-  metaDimensions: document.getElementById('meta-dimensions'),
-  metaGeometry: document.getElementById('meta-geometry'),
-  metaMaterials: document.getElementById('meta-materials'),
   shortcutViewsHint: document.getElementById('shortcut-views-hint'),
   viewButtonsSlot: document.getElementById('view-buttons-slot'),
   btnResetCamera: document.getElementById('btn-reset-camera'),
@@ -285,14 +275,8 @@ const dom = {
   solarLocationReadonly: document.getElementById('solar-location-readonly'),
   solarTimeSlider: document.getElementById('solar-time-slider'),
   solarTimeValue: document.getElementById('solar-time-value'),
-  solarCity: document.getElementById('solar-city'),
-  solarLat: document.getElementById('solar-lat'),
-  solarLon: document.getElementById('solar-lon'),
   solarDate: document.getElementById('solar-date'),
   solarDateChips: Array.from(document.querySelectorAll('.solar-chip')),
-  solarNorthSlider: document.getElementById('solar-north-slider'),
-  solarNorthValue: document.getElementById('solar-north-value'),
-  solarNorthBadge: document.getElementById('solar-north-badge'),
   solarStatusNote: document.getElementById('solar-status-note'),
   btnSolarArc: document.getElementById('btn-solar-arc'),
   btnPlayTime: document.getElementById('btnPlayTime'),
@@ -313,78 +297,6 @@ const dom = {
   btnClayMode: document.getElementById('btn-clay-mode'),
   clayModeLabel: document.getElementById('clay-mode-label'),
   infoShortcuts: document.getElementById('info-shortcuts'),
-  devPanel: document.getElementById('dev-panel'),
-  devPanelToggle: document.getElementById('dev-panel-toggle'),
-  devProjectLabel: document.getElementById('dev-project-label'),
-  devCfgGrama: document.getElementById('dev-cfg-grama'),
-  devCfgCopas: document.getElementById('dev-cfg-copas'),
-  devCfgPassaros: document.getElementById('dev-cfg-passaros'),
-  devCfgBorboletas: document.getElementById('dev-cfg-borboletas'),
-  devCfgAlturaGrama: document.getElementById('dev-cfg-altura-grama'),
-  devCfgAlturaGramaVal: document.getElementById('dev-cfg-altura-grama-val'),
-  devCfgDensidadeGrama: document.getElementById('dev-cfg-densidade-grama'),
-  devCfgDensidadeGramaVal: document.getElementById('dev-cfg-densidade-grama-val'),
-  devCfgDensidadeFlores: document.getElementById('dev-cfg-densidade-flores'),
-  devCfgDensidadeFloresVal: document.getElementById('dev-cfg-densidade-flores-val'),
-  devCfgPessoasParque: document.getElementById('dev-cfg-pessoas-parque'),
-  devCfgQtdParque: document.getElementById('dev-cfg-qtd-parque'),
-  devCfgQtdParqueVal: document.getElementById('dev-cfg-qtd-parque-val'),
-  devCfgNuvens: document.getElementById('dev-cfg-nuvens'),
-  devCfgQtdNuvens: document.getElementById('dev-cfg-qtd-nuvens'),
-  devCfgQtdNuvensVal: document.getElementById('dev-cfg-qtd-nuvens-val'),
-  devCfgEscalaNuvens: document.getElementById('dev-cfg-escala-nuvens'),
-  devCfgEscalaNuvensVal: document.getElementById('dev-cfg-escala-nuvens-val'),
-  devCfgAlturaNuvens: document.getElementById('dev-cfg-altura-nuvens'),
-  devCfgAlturaNuvensVal: document.getElementById('dev-cfg-altura-nuvens-val'),
-  devCfgTrafego: document.getElementById('dev-cfg-trafego'),
-  devCfgEscalaCarros: document.getElementById('dev-cfg-escala-carros'),
-  devCfgEscalaCarrosVal: document.getElementById('dev-cfg-escala-carros-val'),
-  devCfgQtdCarros: document.getElementById('dev-cfg-qtd-carros'),
-  devCfgQtdCarrosVal: document.getElementById('dev-cfg-qtd-carros-val'),
-  devCfgPedestres: document.getElementById('dev-cfg-pedestres'),
-  devCfgEscalaPedestres: document.getElementById('dev-cfg-escala-pedestres'),
-  devCfgEscalaPedestresVal: document.getElementById('dev-cfg-escala-pedestres-val'),
-  devCfgQtdPedestres: document.getElementById('dev-cfg-qtd-pedestres'),
-  devCfgQtdPedestresVal: document.getElementById('dev-cfg-qtd-pedestres-val'),
-  devCfgAnimais: document.getElementById('dev-cfg-animais'),
-  devCfgEscalaAnimais: document.getElementById('dev-cfg-escala-animais'),
-  devCfgEscalaAnimaisVal: document.getElementById('dev-cfg-escala-animais-val'),
-  devCfgQtdAnimais: document.getElementById('dev-cfg-qtd-animais'),
-  devCfgQtdAnimaisVal: document.getElementById('dev-cfg-qtd-animais-val'),
-  devCfgVincularEscala: document.getElementById('dev-cfg-vincular-escala'),
-  devCfgLeito: document.getElementById('dev-cfg-leito'),
-  devCfgAgua: document.getElementById('dev-cfg-agua'),
-  devCfgFumaca: document.getElementById('dev-cfg-fumaca'),
-  devCfgSom: document.getElementById('dev-cfg-som'),
-  devCfgVolumeSom: document.getElementById('dev-cfg-volume-som'),
-  devCfgVolumeSomVal: document.getElementById('dev-cfg-volume-som-val'),
-  devCfgModoSolar: document.getElementById('dev-cfg-modo-solar'),
-  devCfgHora: document.getElementById('dev-cfg-hora'),
-  devCfgClima: document.getElementById('dev-cfg-clima'),
-  devCfgCorteSolo: document.getElementById('dev-cfg-corte-solo'),
-  devCfgIntensidadeLuzes: document.getElementById('dev-cfg-intensidade-luzes'),
-  devCfgIntensidadeLuzesVal: document.getElementById('dev-cfg-intensidade-luzes-val'),
-  devViewsModeBadge: document.getElementById('dev-views-mode-badge'),
-  btnDevCaptureView: document.getElementById('btn-dev-capture-view'),
-  devViewLinkHour: document.getElementById('dev-view-link-hour'),
-  devViewsList: document.getElementById('dev-views-list'),
-  btnDevResetViews: document.getElementById('btn-dev-reset-views'),
-  devCfgCurvas: document.getElementById('dev-cfg-curvas'),
-  devCfgCurvasStep: document.getElementById('dev-cfg-curvas-step'),
-  devCfgCurvasMestra: document.getElementById('dev-cfg-curvas-mestra'),
-  devCfgCurvasOpacidade: document.getElementById('dev-cfg-curvas-opacidade'),
-  devCfgCurvasOpacidadeVal: document.getElementById('dev-cfg-curvas-opacidade-val'),
-  devCfgCurvasOcultarGrama: document.getElementById('dev-cfg-curvas-ocultar-grama'),
-  devFichaArea: document.getElementById('dev-ficha-area'),
-  devFichaLocalizacao: document.getElementById('dev-ficha-localizacao'),
-  devFichaPessoas: document.getElementById('dev-ficha-pessoas'),
-  devFichaAno: document.getElementById('dev-ficha-ano'),
-  devFichaSoftwares: document.getElementById('dev-ficha-softwares'),
-  btnDevSave: document.getElementById('btn-dev-save'),
-  btnDevCopyJson: document.getElementById('btn-dev-copy-json'),
-  btnDevCopyPublic: document.getElementById('btn-dev-copy-public'),
-  btnDevOpenPublic: document.getElementById('btn-dev-open-public'),
-  devStatusMsg: document.getElementById('dev-status-msg'),
   loaderOverlay: document.getElementById('loader-overlay'),
   loaderBar: document.getElementById('loader-bar'),
   loaderPercent: document.getElementById('loader-percent'),
@@ -2031,13 +1943,15 @@ controls.minPolarAngle = 0.05;
 controls.target.set(0, 1.5, 0);
 setSceneContext({ controls });
 
+let devPanel = null;
+
 const cameraViewManager = createCameraViewManager({
   camera,
   controls,
   defaultFov: DEFAULT_CAMERA_FOV,
   onActiveViewChange: (viewId) => {
     setActiveViewButton(viewId);
-    syncDevViewsActiveHighlight(viewId);
+    devPanel?.syncViewsActiveHighlight(viewId);
   },
   onApplySolarHour: (hour) => {
     solarSystem.setTimePlaying(false);
@@ -2066,8 +1980,52 @@ const solarSystem = createSolarSystem({
   onUpdateFireflies: (elevationDeg) => grassSystem.updateFireflies(elevationDeg),
   onCancelCameraAnimation: () => cameraViewManager.cancelAnimation(),
   onCancelWaterPointer: () => waterSystem.cancelPointer(),
+  onDevSolarSync: (event) => devPanel?.syncSolarControls(event),
 });
 solarSystem.bindControls();
+
+devPanel = createDevPanelController({
+  isDevMode: IS_DEV_MODE,
+  getActiveProject: () => projects[activeProjectIndex] || null,
+  getActiveProjectConfig: () => activeProjectConfig,
+  setActiveProjectConfig: (cfg) => {
+    activeProjectConfig = cfg;
+  },
+  getActiveProjectFicha: () => activeProjectFicha,
+  setIsContoursEnabled: (enabled) => {
+    isContoursEnabled = Boolean(enabled);
+  },
+  getIsClayMode: () => isClayMode,
+  getIsTrafficEnabled: () => isTrafficEnabled,
+  normalizeProjectConfig,
+  normalizeFichaTecnica,
+  formatDisplayName,
+  cameraViewManager,
+  solarSystem,
+  urbanLifeSystem,
+  audioEngine,
+  getViewButtonsSlot: () => dom.viewButtonsSlot,
+  applyProjectConfigToScene,
+  syncGrassAndFlowersVisibility,
+  refreshCloudsNow: () => {
+    if (activeDynamicState.cloudSystem) {
+      activeDynamicState.cloudSystem.update(
+        0,
+        sharedAnimUniforms.uTime.value,
+        solarSystem.getCurrentWeather().wind,
+        solarSystem.getGoldenFactor(),
+        solarSystem.getNightFactor(),
+        isClayMode,
+        getCloudQualityConfig(activeProjectConfig)
+      );
+    }
+  },
+  updateNightLights,
+  applyContoursMode,
+  renderFichaTecnica,
+  renderPublicViewButtons,
+  goToView,
+});
 
 controls.addEventListener('start', () => {
   cameraViewManager.cancelAnimation();
@@ -2094,24 +2052,6 @@ function formatDisplayName(filename) {
 
 function formatIndex(index) {
   return String(index + 1).padStart(2, '0');
-}
-
-function formatBytes(bytes) {
-  if (!bytes || Number.isNaN(bytes)) return '—';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = bytes;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
-}
-
-function formatCompactCount(num) {
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}k`;
-  return String(num);
 }
 
 function encodeRelativePath(relPath) {
@@ -5814,13 +5754,10 @@ function applySoilCutMode() {
   }
   if (!isSyncingProjectConfig) {
     activeProjectConfig.corteSolo = isSoilGeological ? 'geologico' : 'liso';
-    if (dom.devCfgCorteSolo) dom.devCfgCorteSolo.value = activeProjectConfig.corteSolo;
-  if (dom.devCfgIntensidadeLuzes) {
-    dom.devCfgIntensidadeLuzes.value = String(activeProjectConfig.intensidadeLuzes);
-  }
-  if (dom.devCfgIntensidadeLuzesVal) {
-    dom.devCfgIntensidadeLuzesVal.textContent = `${activeProjectConfig.intensidadeLuzes.toFixed(2)}×`;
-  }
+    devPanel?.syncSoilCutControl(
+      activeProjectConfig.corteSolo,
+      activeProjectConfig.intensidadeLuzes
+    );
   }
 }
 
@@ -5841,7 +5778,7 @@ function applyTrafficMode() {
   }
   if (!isSyncingProjectConfig) {
     activeProjectConfig.trafego = isTrafficEnabled;
-    if (dom.devCfgTrafego) dom.devCfgTrafego.checked = isTrafficEnabled;
+    devPanel?.syncTrafficControl(isTrafficEnabled);
   }
 }
 
@@ -5851,144 +5788,8 @@ function toggleTrafficMode() {
 }
 
 // ============================================================================
-// Per-Project Config & Developer Curation Tools (?dev=1)
+// Per-Project Config Application (Developer UI delegated to js/devPanel.js)
 // ============================================================================
-
-let devStatusTimer = null;
-
-function setDevStatus(message, tone = '') {
-  if (!dom.devStatusMsg) return;
-  dom.devStatusMsg.textContent = message;
-  dom.devStatusMsg.classList.remove('is-success', 'is-error');
-  if (tone === 'success') dom.devStatusMsg.classList.add('is-success');
-  if (tone === 'error') dom.devStatusMsg.classList.add('is-error');
-
-  if (devStatusTimer) clearTimeout(devStatusTimer);
-  if (message) {
-    devStatusTimer = setTimeout(() => {
-      if (dom.devStatusMsg) {
-        dom.devStatusMsg.textContent = '';
-        dom.devStatusMsg.classList.remove('is-success', 'is-error');
-      }
-    }, 4500);
-  }
-}
-
-function syncDevPanelUI() {
-  if (!IS_DEV_MODE) return;
-  const project = projects[activeProjectIndex];
-  if (dom.devProjectLabel) {
-    dom.devProjectLabel.textContent = project ? project.name : '—';
-    dom.devProjectLabel.title = project ? project.file : '';
-  }
-  if (dom.devCfgGrama) dom.devCfgGrama.checked = activeProjectConfig.grama;
-  if (dom.devCfgCopas) dom.devCfgCopas.checked = activeProjectConfig.copasProcedurais;
-  if (dom.devCfgPassaros) dom.devCfgPassaros.checked = activeProjectConfig.passaros;
-  if (dom.devCfgBorboletas) dom.devCfgBorboletas.checked = activeProjectConfig.borboletas;
-  if (dom.devCfgAlturaGrama) dom.devCfgAlturaGrama.value = String(activeProjectConfig.alturaGrama);
-  if (dom.devCfgAlturaGramaVal) {
-    dom.devCfgAlturaGramaVal.textContent = `${activeProjectConfig.alturaGrama.toFixed(2)}×`;
-  }
-  if (dom.devCfgDensidadeGrama) dom.devCfgDensidadeGrama.value = String(activeProjectConfig.densidadeGrama);
-  if (dom.devCfgDensidadeGramaVal) {
-    dom.devCfgDensidadeGramaVal.textContent = `${Math.round(activeProjectConfig.densidadeGrama * 100)}%`;
-  }
-  if (dom.devCfgDensidadeFlores) dom.devCfgDensidadeFlores.value = String(activeProjectConfig.densidadeFlores);
-  if (dom.devCfgDensidadeFloresVal) {
-    dom.devCfgDensidadeFloresVal.textContent = `${activeProjectConfig.densidadeFlores.toFixed(1)}×`;
-  }
-  if (dom.devCfgPessoasParque) dom.devCfgPessoasParque.checked = activeProjectConfig.pessoasParque;
-  if (dom.devCfgQtdParque) dom.devCfgQtdParque.value = String(activeProjectConfig.quantidadeParque);
-  if (dom.devCfgQtdParqueVal) {
-    dom.devCfgQtdParqueVal.textContent = String(activeProjectConfig.quantidadeParque);
-  }
-  if (dom.devCfgNuvens) dom.devCfgNuvens.checked = activeProjectConfig.nuvens;
-  if (dom.devCfgQtdNuvens) dom.devCfgQtdNuvens.value = String(activeProjectConfig.quantidadeNuvens);
-  if (dom.devCfgQtdNuvensVal) dom.devCfgQtdNuvensVal.textContent = String(activeProjectConfig.quantidadeNuvens);
-  if (dom.devCfgEscalaNuvens) dom.devCfgEscalaNuvens.value = String(activeProjectConfig.escalaNuvens);
-  if (dom.devCfgEscalaNuvensVal) {
-    dom.devCfgEscalaNuvensVal.textContent = `${activeProjectConfig.escalaNuvens.toFixed(2)}×`;
-  }
-  if (dom.devCfgAlturaNuvens) dom.devCfgAlturaNuvens.value = String(activeProjectConfig.alturaNuvens);
-  if (dom.devCfgAlturaNuvensVal) {
-    dom.devCfgAlturaNuvensVal.textContent = `${activeProjectConfig.alturaNuvens.toFixed(2)}×`;
-  }
-  if (dom.devCfgTrafego) dom.devCfgTrafego.checked = activeProjectConfig.trafego;
-  if (dom.devCfgEscalaCarros) {
-    dom.devCfgEscalaCarros.value = String(activeProjectConfig.escalaCarros);
-  }
-  if (dom.devCfgEscalaCarrosVal) {
-    dom.devCfgEscalaCarrosVal.textContent = `${activeProjectConfig.escalaCarros.toFixed(2)}×`;
-  }
-  if (dom.devCfgQtdCarros) {
-    dom.devCfgQtdCarros.value = String(activeProjectConfig.quantidadeCarros);
-  }
-  if (dom.devCfgQtdCarrosVal) {
-    dom.devCfgQtdCarrosVal.textContent = String(activeProjectConfig.quantidadeCarros);
-  }
-  if (dom.devCfgPedestres) dom.devCfgPedestres.checked = activeProjectConfig.pedestres;
-  if (dom.devCfgEscalaPedestres) {
-    dom.devCfgEscalaPedestres.value = String(activeProjectConfig.escalaPedestres);
-  }
-  if (dom.devCfgEscalaPedestresVal) {
-    dom.devCfgEscalaPedestresVal.textContent = `${activeProjectConfig.escalaPedestres.toFixed(2)}×`;
-  }
-  if (dom.devCfgQtdPedestres) {
-    dom.devCfgQtdPedestres.value = String(activeProjectConfig.quantidadePedestres);
-  }
-  if (dom.devCfgQtdPedestresVal) {
-    dom.devCfgQtdPedestresVal.textContent = String(activeProjectConfig.quantidadePedestres);
-  }
-  if (dom.devCfgAnimais) dom.devCfgAnimais.checked = activeProjectConfig.animais;
-  if (dom.devCfgEscalaAnimais) {
-    dom.devCfgEscalaAnimais.value = String(activeProjectConfig.escalaAnimais);
-  }
-  if (dom.devCfgEscalaAnimaisVal) {
-    dom.devCfgEscalaAnimaisVal.textContent = `${activeProjectConfig.escalaAnimais.toFixed(2)}×`;
-  }
-  if (dom.devCfgQtdAnimais) {
-    dom.devCfgQtdAnimais.value = String(activeProjectConfig.quantidadeAnimais);
-  }
-  if (dom.devCfgQtdAnimaisVal) {
-    dom.devCfgQtdAnimaisVal.textContent = String(activeProjectConfig.quantidadeAnimais);
-  }
-  if (dom.devCfgVincularEscala) {
-    dom.devCfgVincularEscala.checked = activeProjectConfig.vincularEscalaUrbana;
-  }
-  if (dom.devCfgLeito) dom.devCfgLeito.checked = activeProjectConfig.ecossistemaLeito;
-  if (dom.devCfgAgua) dom.devCfgAgua.checked = activeProjectConfig.aguaInterativa;
-  if (dom.devCfgFumaca) dom.devCfgFumaca.checked = activeProjectConfig.fumaca;
-  if (dom.devCfgSom) dom.devCfgSom.checked = activeProjectConfig.somAmbiente;
-  if (dom.devCfgVolumeSom) dom.devCfgVolumeSom.value = String(activeProjectConfig.volumeSom);
-  if (dom.devCfgVolumeSomVal) {
-    dom.devCfgVolumeSomVal.textContent = `${Math.round(activeProjectConfig.volumeSom * 100)}%`;
-  }
-  if (dom.devCfgModoSolar) dom.devCfgModoSolar.value = activeProjectConfig.modoSolar;
-  if (dom.devCfgHora && document.activeElement !== dom.devCfgHora) {
-    dom.devCfgHora.value = String(activeProjectConfig.horaInicial);
-  }
-  if (dom.devCfgClima) dom.devCfgClima.value = activeProjectConfig.clima;
-  if (dom.devCfgCorteSolo) dom.devCfgCorteSolo.value = activeProjectConfig.corteSolo;
-  if (dom.devCfgIntensidadeLuzes) {
-    dom.devCfgIntensidadeLuzes.value = String(activeProjectConfig.intensidadeLuzes);
-  }
-  if (dom.devCfgIntensidadeLuzesVal) {
-    dom.devCfgIntensidadeLuzesVal.textContent = `${activeProjectConfig.intensidadeLuzes.toFixed(2)}×`;
-  }
-  if (dom.devCfgCurvas) dom.devCfgCurvas.checked = activeProjectConfig.curvasNivel;
-  if (dom.devCfgCurvasStep) dom.devCfgCurvasStep.value = String(activeProjectConfig.equidistanciaCurvas);
-  if (dom.devCfgCurvasMestra) dom.devCfgCurvasMestra.value = String(activeProjectConfig.curvaMestraCada);
-  if (dom.devCfgCurvasOpacidade) dom.devCfgCurvasOpacidade.value = String(activeProjectConfig.opacidadeCurvas);
-  if (dom.devCfgCurvasOpacidadeVal) {
-    dom.devCfgCurvasOpacidadeVal.textContent = `${Math.round(activeProjectConfig.opacidadeCurvas * 100)}%`;
-  }
-  if (dom.devCfgCurvasOcultarGrama) {
-    dom.devCfgCurvasOcultarGrama.checked = activeProjectConfig.ocultarGramaCurvas;
-  }
-  solarSystem.syncDevLocationUI();
-  syncDevFichaInputs(activeProjectFicha);
-  renderDevViewsList();
-}
 
 function applyProjectConfigToScene(rawConfig, applyPresets = false) {
   const cfg = normalizeProjectConfig(rawConfig);
@@ -6094,32 +5895,7 @@ function applyProjectConfigToScene(rawConfig, applyPresets = false) {
     isSyncingProjectConfig = false;
   }
 
-  syncDevPanelUI();
-}
-
-function buildPublicProjectUrl(project) {
-  const url = new URL(window.location.href);
-  url.search = '';
-  const projectKey = project?.id || project?.folder || project?.file;
-  if (projectKey) {
-    url.searchParams.set('projeto', projectKey);
-  }
-  return url.toString();
-}
-
-async function copyTextToClipboard(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
-  }
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.position = 'fixed';
-  ta.style.opacity = '0';
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand('copy');
-  document.body.removeChild(ta);
+  devPanel?.syncAll();
 }
 
 function normalizeFichaTecnica(raw) {
@@ -6144,120 +5920,6 @@ function formatFichaArea(rawArea) {
 function formatFichaValue(rawVal) {
   const clean = rawVal === null || rawVal === undefined ? '' : String(rawVal).trim();
   return clean || '—';
-}
-
-function syncDevFichaInputs(ficha) {
-  const norm = normalizeFichaTecnica(ficha);
-  if (dom.devFichaArea && document.activeElement !== dom.devFichaArea) {
-    dom.devFichaArea.value = norm.area;
-  }
-  if (dom.devFichaLocalizacao && document.activeElement !== dom.devFichaLocalizacao) {
-    dom.devFichaLocalizacao.value = norm.localizacao;
-  }
-  if (dom.devFichaPessoas && document.activeElement !== dom.devFichaPessoas) {
-    dom.devFichaPessoas.value = norm.pessoas;
-  }
-  if (dom.devFichaAno && document.activeElement !== dom.devFichaAno) {
-    dom.devFichaAno.value = norm.ano;
-  }
-  if (dom.devFichaSoftwares && document.activeElement !== dom.devFichaSoftwares) {
-    dom.devFichaSoftwares.value = norm.softwares;
-  }
-}
-
-function buildPersistableFichaSnapshot() {
-  const norm = normalizeFichaTecnica(activeProjectFicha);
-  const out = {};
-  if (norm.area) out.area = norm.area;
-  if (norm.localizacao) out.localizacao = norm.localizacao;
-  if (norm.pessoas) out.pessoas = norm.pessoas;
-  if (norm.ano) out.ano = norm.ano;
-  if (norm.softwares) out.softwares = norm.softwares;
-  return out;
-}
-
-function buildPersistableConfigSnapshot() {
-  return normalizeProjectConfig({
-    ...activeProjectConfig,
-    ...solarSystem.getPersistableSnapshot(activeProjectConfig.norteGraus),
-    vistas: cameraViewManager.getSerializableConfig(),
-  });
-}
-
-async function saveActiveProjectConfig() {
-  const project = projects[activeProjectIndex];
-  if (!project) return;
-
-  const configSnapshot = buildPersistableConfigSnapshot();
-  const fichaSnapshot = buildPersistableFichaSnapshot();
-  activeProjectConfig = normalizeProjectConfig(configSnapshot);
-  project.config = normalizeProjectConfig(configSnapshot);
-  project.fichaTecnica = { ...fichaSnapshot };
-
-  if (dom.btnDevSave) dom.btnDevSave.disabled = true;
-  setDevStatus(
-    project.folder
-      ? `Salvando em Projetos/${project.folder}/projeto.json...`
-      : 'Salvando configuração do projeto...'
-  );
-
-  try {
-    const response = await fetch('/api/save-config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: project.id || project.folder || undefined,
-        folder: project.folder || undefined,
-        file: project.file,
-        arquivo: project.arquivo || undefined,
-        titulo: project.titulo || project.name,
-        name: project.name,
-        size: project.size ?? undefined,
-        fichaTecnica: fichaSnapshot,
-        config: configSnapshot,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
-    }
-
-    const result = await response.json();
-    if (!result?.ok) {
-      throw new Error(result?.error || 'Erro ao salvar.');
-    }
-
-    const targetLabel = result.projetoJson || (project.folder ? `Projetos/${project.folder}/projeto.json` : 'projeto.json');
-    setDevStatus(`Salvo em ${targetLabel} e models.json.`, 'success');
-  } catch (err) {
-    console.warn('Falha ao salvar via /api/save-config:', err);
-    setDevStatus('Servidor local indisponível. Use "Copiar JSON" para colar em projeto.json.', 'error');
-  } finally {
-    if (dom.btnDevSave) dom.btnDevSave.disabled = false;
-  }
-}
-
-async function copyActiveProjectJson() {
-  const project = projects[activeProjectIndex];
-  if (!project) return;
-
-  const baseFile = project.arquivo || String(project.file || '').replace(/\\/g, '/').split('/').pop();
-  const fichaSnapshot = buildPersistableFichaSnapshot();
-  const projetoJsonObj = {
-    id: project.id || project.folder || formatDisplayName(baseFile).toLowerCase().replace(/\s+/g, '-'),
-    titulo: project.titulo || project.name,
-    ...(project.subtitulo ? { subtitulo: project.subtitulo } : {}),
-    arquivo: baseFile,
-    ...(Object.keys(fichaSnapshot).length > 0 ? { fichaTecnica: fichaSnapshot } : {}),
-    config: buildPersistableConfigSnapshot(),
-  };
-
-  try {
-    await copyTextToClipboard(JSON.stringify(projetoJsonObj, null, 2));
-    setDevStatus('projeto.json copiado para a área de transferência.', 'success');
-  } catch {
-    setDevStatus('Não foi possível copiar o JSON automaticamente.', 'error');
-  }
 }
 
 function syncGrassAndFlowersVisibility() {
@@ -6400,14 +6062,6 @@ function setActiveViewButton(viewKey) {
   });
 }
 
-function syncDevViewsActiveHighlight(viewId) {
-  if (!dom.devViewsList) return;
-  const items = dom.devViewsList.querySelectorAll('.dev-view-item');
-  items.forEach((item) => {
-    item.classList.toggle('is-active', viewId !== null && item.dataset.viewId === viewId);
-  });
-}
-
 function renderPublicViewButtons() {
   if (!dom.viewButtonsSlot) return;
   const views = cameraViewManager.getEffectiveViews();
@@ -6437,186 +6091,6 @@ function renderPublicViewButtons() {
   if (dom.shortcutViewsHint) {
     const shortcutMax = Math.min(views.length, 9);
     dom.shortcutViewsHint.textContent = shortcutMax <= 1 ? '1: vista' : `1–${shortcutMax}: vistas`;
-  }
-}
-
-function syncProjectViewsState(focusViewId = null) {
-  activeProjectConfig.vistas = cameraViewManager.getSerializableConfig();
-  renderPublicViewButtons();
-  renderDevViewsList(focusViewId);
-}
-
-function renderDevViewsList(focusViewId = null) {
-  if (!dom.devViewsList) return;
-
-  const customViews = cameraViewManager.getCustomViews();
-  const isCustom = customViews.length > 0;
-  const activeId = cameraViewManager.getActiveViewId();
-
-  if (dom.devViewsModeBadge) {
-    dom.devViewsModeBadge.textContent = isCustom ? `${customViews.length} custom` : 'Padrão';
-    dom.devViewsModeBadge.classList.toggle('is-custom', isCustom);
-  }
-  if (dom.btnDevResetViews) {
-    dom.btnDevResetViews.disabled = !isCustom;
-  }
-
-  dom.devViewsList.innerHTML = '';
-
-  if (!isCustom) {
-    const empty = document.createElement('p');
-    empty.className = 'dev-views-empty';
-    empty.textContent = 'Usando as 3 vistas padrão automáticas. Capture o ângulo atual para personalizar.';
-    dom.devViewsList.appendChild(empty);
-    return;
-  }
-
-  let inputToFocus = null;
-
-  customViews.forEach((view, idx) => {
-    const item = document.createElement('div');
-    item.className = 'dev-view-item';
-    item.dataset.viewId = view.id;
-    if (activeId === view.id) {
-      item.classList.add('is-active');
-    }
-
-    const topRow = document.createElement('div');
-    topRow.className = 'dev-view-top';
-
-    const idxBadge = document.createElement('span');
-    idxBadge.className = 'dev-view-idx';
-    idxBadge.textContent = String(idx + 1);
-    idxBadge.title = idx < 9 ? `Atalho de teclado: tecla ${idx + 1}` : `Vista #${idx + 1}`;
-    topRow.appendChild(idxBadge);
-
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.className = 'dev-view-name-input';
-    nameInput.maxLength = 42;
-    nameInput.value = view.nome;
-    nameInput.placeholder = `Vista ${idx + 1}`;
-    nameInput.setAttribute('aria-label', `Nome da vista ${idx + 1}`);
-
-    nameInput.addEventListener('input', (event) => {
-      const updated = cameraViewManager.renameView(view.id, event.target.value);
-      activeProjectConfig.vistas = cameraViewManager.getSerializableConfig();
-      if (updated && dom.viewButtonsSlot) {
-        const publicBtn = dom.viewButtonsSlot.querySelector(`.view-btn[data-view="${CSS.escape(view.id)}"]`);
-        if (publicBtn) {
-          publicBtn.textContent = updated.nome;
-          const shortcutPart = idx < 9 ? ` (${idx + 1})` : '';
-          const hourPart = typeof updated.hora === 'number' ? ` · Sol ${formatHour(updated.hora)}` : '';
-          publicBtn.title = `${updated.nome}${shortcutPart}${hourPart}`;
-        }
-      }
-    });
-
-    nameInput.addEventListener('blur', () => {
-      const updated = cameraViewManager.renameView(view.id, nameInput.value);
-      if (updated) {
-        nameInput.value = updated.nome;
-      }
-      activeProjectConfig.vistas = cameraViewManager.getSerializableConfig();
-      renderPublicViewButtons();
-    });
-
-    nameInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        nameInput.blur();
-      }
-    });
-
-    if (focusViewId && focusViewId === view.id) {
-      inputToFocus = nameInput;
-    }
-
-    topRow.appendChild(nameInput);
-
-    if (typeof view.hora === 'number' && Number.isFinite(view.hora)) {
-      const hourPill = document.createElement('span');
-      hourPill.className = 'dev-view-hour-pill';
-      hourPill.textContent = formatHour(view.hora);
-      hourPill.title = `Horário solar vinculado: ${formatHour(view.hora)}`;
-      topRow.appendChild(hourPill);
-    }
-
-    const actionsRow = document.createElement('div');
-    actionsRow.className = 'dev-view-actions';
-
-    const btnGo = document.createElement('button');
-    btnGo.type = 'button';
-    btnGo.className = 'dev-view-btn';
-    btnGo.textContent = 'Ir';
-    btnGo.title = 'Pré-visualizar este enquadramento com transição suave';
-    btnGo.addEventListener('click', () => {
-      goToView(view.id, true);
-    });
-
-    const btnUpdate = document.createElement('button');
-    btnUpdate.type = 'button';
-    btnUpdate.className = 'dev-view-btn';
-    btnUpdate.textContent = 'Atualizar';
-    btnUpdate.title = 'Sobrescrever posição e alvo desta vista com a câmera atual';
-    btnUpdate.addEventListener('click', () => {
-      const includeHour = Boolean(dom.devViewLinkHour?.checked);
-      const updated = cameraViewManager.updateViewFromCamera(view.id, {
-        includeHour,
-        currentHour: solarSystem.getCurrentHour(),
-      });
-      if (updated) {
-        syncProjectViewsState();
-        setDevStatus(`Ângulo de "${updated.nome}" atualizado.`, 'success');
-      }
-    });
-
-    const btnUp = document.createElement('button');
-    btnUp.type = 'button';
-    btnUp.className = 'dev-view-btn dev-view-btn-mini';
-    btnUp.textContent = '↑';
-    btnUp.title = 'Subir ordem da vista';
-    btnUp.disabled = idx === 0;
-    btnUp.addEventListener('click', () => {
-      if (cameraViewManager.moveView(view.id, -1)) {
-        syncProjectViewsState();
-      }
-    });
-
-    const btnDown = document.createElement('button');
-    btnDown.type = 'button';
-    btnDown.className = 'dev-view-btn dev-view-btn-mini';
-    btnDown.textContent = '↓';
-    btnDown.title = 'Descer ordem da vista';
-    btnDown.disabled = idx === customViews.length - 1;
-    btnDown.addEventListener('click', () => {
-      if (cameraViewManager.moveView(view.id, 1)) {
-        syncProjectViewsState();
-      }
-    });
-
-    const btnDelete = document.createElement('button');
-    btnDelete.type = 'button';
-    btnDelete.className = 'dev-view-btn dev-view-btn-mini dev-view-btn-danger';
-    btnDelete.textContent = '×';
-    btnDelete.title = 'Excluir vista';
-    btnDelete.setAttribute('aria-label', `Excluir ${view.nome}`);
-    btnDelete.addEventListener('click', () => {
-      if (cameraViewManager.deleteView(view.id)) {
-        syncProjectViewsState();
-        setDevStatus(`Vista "${view.nome}" removida.`);
-      }
-    });
-
-    actionsRow.append(btnGo, btnUpdate, btnUp, btnDown, btnDelete);
-    item.append(topRow, actionsRow);
-    dom.devViewsList.appendChild(item);
-  });
-
-  if (inputToFocus) {
-    requestAnimationFrame(() => {
-      inputToFocus.focus();
-      inputToFocus.select();
-    });
   }
 }
 
@@ -6674,41 +6148,6 @@ function disposeObject3D(root) {
   }
 }
 
-function extractModelStats(modelRoot, rawSize) {
-  let meshCount = 0;
-  let triangleCount = 0;
-  const materialSet = new Set();
-
-  modelRoot.traverse((node) => {
-    if (!node.isMesh) return;
-    meshCount += 1;
-
-    const geom = node.geometry;
-    if (geom) {
-      if (geom.index) {
-        triangleCount += geom.index.count / 3;
-      } else if (geom.attributes?.position) {
-        triangleCount += geom.attributes.position.count / 3;
-      }
-    }
-
-    const orig = node.userData.originalMaterial ?? node.material;
-    const mats = Array.isArray(orig) ? orig : [orig];
-    for (const m of mats) {
-      if (m) materialSet.add(m.uuid);
-    }
-  });
-
-  const dimsText = `${rawSize.x.toFixed(1)} × ${rawSize.z.toFixed(1)} × ${rawSize.y.toFixed(1)}`;
-  const meshLabel = meshCount === 1 ? '1 malha' : `${meshCount} malhas`;
-  const triLabel = `${formatCompactCount(Math.round(triangleCount))} tris`;
-  const matLabel = materialSet.size === 1 ? '1 material' : `${materialSet.size} materiais`;
-
-  dom.metaDimensions.textContent = dimsText;
-  dom.metaGeometry.textContent = `${meshLabel} · ${triLabel}`;
-  dom.metaMaterials.textContent = matLabel;
-}
-
 // ============================================================================
 // Model Framing & Preset Camera Views
 // ============================================================================
@@ -6722,7 +6161,7 @@ function frameModel(modelRoot) {
   if (rawBox.isEmpty()) return;
 
   const rawSize = rawBox.getSize(new THREE.Vector3());
-  extractModelStats(modelRoot, rawSize);
+  devPanel?.updateModelStats(modelRoot, rawSize);
 
   const maxDim = Math.max(rawSize.x, rawSize.y, rawSize.z);
   const scale = maxDim > 0 ? TARGET_MODEL_SIZE / maxDim : 1;
@@ -6843,17 +6282,8 @@ function updateActiveUI(index) {
 
   activeProjectFicha = normalizeFichaTecnica(project.fichaTecnica);
   renderFichaTecnica(activeProjectFicha);
-  syncDevFichaInputs(activeProjectFicha);
-
-  const displayFile = project.arquivo || String(project.file || '').replace(/\\/g, '/').split('/').pop();
-  if (dom.metaFilename) {
-    dom.metaFilename.textContent = displayFile;
-    dom.metaFilename.title = project.file;
-  }
-  if (dom.metaFilesize) dom.metaFilesize.textContent = formatBytes(project.size);
-  if (dom.metaDimensions) dom.metaDimensions.textContent = '—';
-  if (dom.metaGeometry) dom.metaGeometry.textContent = '—';
-  if (dom.metaMaterials) dom.metaMaterials.textContent = '—';
+  devPanel?.syncFichaInputs(activeProjectFicha);
+  devPanel?.updateProjectMeta(project);
 }
 
 function selectProject(index) {
@@ -7166,422 +6596,7 @@ dom.btnAudio?.addEventListener('click', toggleAmbientAudio);
 dom.btnContours?.addEventListener('click', toggleContoursMode);
 dom.btnClayMode?.addEventListener('click', toggleClayMode);
 
-// Developer / Curation Panel Events (?dev=1 only)
-if (IS_DEV_MODE) {
-  dom.devPanelToggle?.addEventListener('click', () => {
-    const isCollapsed = dom.devPanel.classList.toggle('collapsed');
-    dom.devPanelToggle.setAttribute('aria-expanded', String(!isCollapsed));
-  });
-
-  const bindDevToggle = (el, key) => {
-    el?.addEventListener('change', () => {
-      activeProjectConfig[key] = Boolean(el.checked);
-      applyProjectConfigToScene(activeProjectConfig, false);
-    });
-  };
-  bindDevToggle(dom.devCfgGrama, 'grama');
-  bindDevToggle(dom.devCfgCopas, 'copasProcedurais');
-  bindDevToggle(dom.devCfgPassaros, 'passaros');
-  bindDevToggle(dom.devCfgBorboletas, 'borboletas');
-  bindDevToggle(dom.devCfgNuvens, 'nuvens');
-
-  dom.devCfgAlturaGrama?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.alturaGrama = THREE.MathUtils.clamp(
-      Math.round(val * 20) / 20,
-      GRASS_HEIGHT_MIN,
-      GRASS_HEIGHT_MAX
-    );
-    if (dom.devCfgAlturaGramaVal) {
-      dom.devCfgAlturaGramaVal.textContent = `${activeProjectConfig.alturaGrama.toFixed(2)}×`;
-    }
-    syncGrassAndFlowersVisibility();
-  });
-
-  dom.devCfgDensidadeGrama?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.densidadeGrama = THREE.MathUtils.clamp(
-      Math.round(val * 20) / 20,
-      GRASS_DENSITY_MIN,
-      GRASS_DENSITY_MAX
-    );
-    if (dom.devCfgDensidadeGramaVal) {
-      dom.devCfgDensidadeGramaVal.textContent = `${Math.round(activeProjectConfig.densidadeGrama * 100)}%`;
-    }
-    syncGrassAndFlowersVisibility();
-  });
-
-  dom.devCfgDensidadeFlores?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.densidadeFlores = THREE.MathUtils.clamp(Math.round(val * 10) / 10, 0.0, 2.5);
-    if (dom.devCfgDensidadeFloresVal) {
-      dom.devCfgDensidadeFloresVal.textContent = `${activeProjectConfig.densidadeFlores.toFixed(1)}×`;
-    }
-    syncGrassAndFlowersVisibility();
-  });
-
-  dom.devCfgPessoasParque?.addEventListener('change', (event) => {
-    activeProjectConfig.pessoasParque = Boolean(event.target.checked);
-    urbanLifeSystem.updatePark(0, { cfg: activeProjectConfig });
-  });
-
-  dom.devCfgQtdParque?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.quantidadeParque = THREE.MathUtils.clamp(Math.round(val), 4, 30);
-    if (dom.devCfgQtdParqueVal) {
-      dom.devCfgQtdParqueVal.textContent = String(activeProjectConfig.quantidadeParque);
-    }
-    urbanLifeSystem.updatePark(0, { cfg: activeProjectConfig });
-  });
-
-  bindDevToggle(dom.devCfgTrafego, 'trafego');
-  bindDevToggle(dom.devCfgPedestres, 'pedestres');
-  bindDevToggle(dom.devCfgAnimais, 'animais');
-  bindDevToggle(dom.devCfgLeito, 'ecossistemaLeito');
-  bindDevToggle(dom.devCfgAgua, 'aguaInterativa');
-  bindDevToggle(dom.devCfgFumaca, 'fumaca');
-  bindDevToggle(dom.devCfgSom, 'somAmbiente');
-
-  dom.devCfgVolumeSom?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.volumeSom = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.0, 1.0);
-    if (dom.devCfgVolumeSomVal) {
-      dom.devCfgVolumeSomVal.textContent = `${Math.round(activeProjectConfig.volumeSom * 100)}%`;
-    }
-    audioEngine.syncMasterGain(activeProjectConfig, isClayMode, 0.25);
-  });
-
-  // Anchor ratios on drag start so linked urban scale adjusts cars, pedestrians & animals proportionally without drift
-  let urbanScaleAnchor = { car: 1.0, ped: 1.0, animal: 1.0 };
-  const captureUrbanScaleAnchor = () => {
-    urbanScaleAnchor = {
-      car: Math.max(activeProjectConfig.escalaCarros, 0.25),
-      ped: Math.max(activeProjectConfig.escalaPedestres, 0.25),
-      animal: Math.max(activeProjectConfig.escalaAnimais, 0.25),
-    };
-  };
-
-  const refreshUrbanEntitiesNow = () => {
-    if (dom.devCfgEscalaCarros) dom.devCfgEscalaCarros.value = String(activeProjectConfig.escalaCarros);
-    if (dom.devCfgEscalaCarrosVal) {
-      dom.devCfgEscalaCarrosVal.textContent = `${activeProjectConfig.escalaCarros.toFixed(2)}×`;
-    }
-    if (dom.devCfgEscalaPedestres) dom.devCfgEscalaPedestres.value = String(activeProjectConfig.escalaPedestres);
-    if (dom.devCfgEscalaPedestresVal) {
-      dom.devCfgEscalaPedestresVal.textContent = `${activeProjectConfig.escalaPedestres.toFixed(2)}×`;
-    }
-    if (dom.devCfgEscalaAnimais) dom.devCfgEscalaAnimais.value = String(activeProjectConfig.escalaAnimais);
-    if (dom.devCfgEscalaAnimaisVal) {
-      dom.devCfgEscalaAnimaisVal.textContent = `${activeProjectConfig.escalaAnimais.toFixed(2)}×`;
-    }
-    urbanLifeSystem.refreshNow({
-      cfg: activeProjectConfig,
-      trafficEnabled: isTrafficEnabled,
-      trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
-    });
-  };
-
-  dom.devCfgVincularEscala?.addEventListener('change', (event) => {
-    activeProjectConfig.vincularEscalaUrbana = Boolean(event.target.checked);
-    captureUrbanScaleAnchor();
-  });
-
-  dom.devCfgEscalaCarros?.addEventListener('pointerdown', captureUrbanScaleAnchor);
-  dom.devCfgEscalaCarros?.addEventListener('focus', captureUrbanScaleAnchor);
-  dom.devCfgEscalaCarros?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    const nextCar = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.25, 3.0);
-    activeProjectConfig.escalaCarros = nextCar;
-
-    if (activeProjectConfig.vincularEscalaUrbana) {
-      const ratio = nextCar / Math.max(urbanScaleAnchor.car, 0.25);
-      activeProjectConfig.escalaPedestres = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.ped * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-      activeProjectConfig.escalaAnimais = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.animal * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-    }
-    refreshUrbanEntitiesNow();
-  });
-
-  dom.devCfgQtdCarros?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.quantidadeCarros = THREE.MathUtils.clamp(Math.round(val), 1, 12);
-    if (dom.devCfgQtdCarrosVal) {
-      dom.devCfgQtdCarrosVal.textContent = String(activeProjectConfig.quantidadeCarros);
-    }
-    urbanLifeSystem.updateTraffic(0, {
-      cfg: activeProjectConfig,
-      trafficEnabled: isTrafficEnabled,
-      trafficLightsFactor: solarSystem.getTrafficLightsFactor(),
-    });
-  });
-
-  dom.devCfgEscalaPedestres?.addEventListener('pointerdown', captureUrbanScaleAnchor);
-  dom.devCfgEscalaPedestres?.addEventListener('focus', captureUrbanScaleAnchor);
-  dom.devCfgEscalaPedestres?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    const nextPed = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.25, 3.0);
-    activeProjectConfig.escalaPedestres = nextPed;
-
-    if (activeProjectConfig.vincularEscalaUrbana) {
-      const ratio = nextPed / Math.max(urbanScaleAnchor.ped, 0.25);
-      activeProjectConfig.escalaCarros = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.car * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-      activeProjectConfig.escalaAnimais = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.animal * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-    }
-    refreshUrbanEntitiesNow();
-  });
-
-  dom.devCfgQtdPedestres?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.quantidadePedestres = THREE.MathUtils.clamp(Math.round(val), 2, 30);
-    if (dom.devCfgQtdPedestresVal) {
-      dom.devCfgQtdPedestresVal.textContent = String(activeProjectConfig.quantidadePedestres);
-    }
-    urbanLifeSystem.updatePedestrians(0, { cfg: activeProjectConfig });
-    urbanLifeSystem.updatePark(0, { cfg: activeProjectConfig });
-  });
-
-  dom.devCfgEscalaAnimais?.addEventListener('pointerdown', captureUrbanScaleAnchor);
-  dom.devCfgEscalaAnimais?.addEventListener('focus', captureUrbanScaleAnchor);
-  dom.devCfgEscalaAnimais?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    const nextAnim = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.25, 3.0);
-    activeProjectConfig.escalaAnimais = nextAnim;
-
-    if (activeProjectConfig.vincularEscalaUrbana) {
-      const ratio = nextAnim / Math.max(urbanScaleAnchor.animal, 0.25);
-      activeProjectConfig.escalaCarros = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.car * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-      activeProjectConfig.escalaPedestres = THREE.MathUtils.clamp(
-        Math.round(urbanScaleAnchor.ped * ratio * 20) / 20,
-        0.25,
-        3.0
-      );
-    }
-    refreshUrbanEntitiesNow();
-  });
-
-  dom.devCfgQtdAnimais?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.quantidadeAnimais = THREE.MathUtils.clamp(Math.round(val), 1, 12);
-    if (dom.devCfgQtdAnimaisVal) {
-      dom.devCfgQtdAnimaisVal.textContent = String(activeProjectConfig.quantidadeAnimais);
-    }
-    urbanLifeSystem.updateAnimals(0, { cfg: activeProjectConfig });
-  });
-
-  const refreshCloudsNow = () => {
-    if (activeDynamicState.cloudSystem) {
-      activeDynamicState.cloudSystem.update(
-        0,
-        sharedAnimUniforms.uTime.value,
-        solarSystem.getCurrentWeather().wind,
-        solarSystem.getGoldenFactor(),
-        solarSystem.getNightFactor(),
-        isClayMode,
-        getCloudQualityConfig(activeProjectConfig)
-      );
-    }
-  };
-
-  dom.devCfgQtdNuvens?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.quantidadeNuvens = THREE.MathUtils.clamp(Math.round(val), 1, 10);
-    if (dom.devCfgQtdNuvensVal) dom.devCfgQtdNuvensVal.textContent = String(activeProjectConfig.quantidadeNuvens);
-    refreshCloudsNow();
-  });
-
-  dom.devCfgEscalaNuvens?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.escalaNuvens = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.4, 2.5);
-    if (dom.devCfgEscalaNuvensVal) {
-      dom.devCfgEscalaNuvensVal.textContent = `${activeProjectConfig.escalaNuvens.toFixed(2)}×`;
-    }
-    refreshCloudsNow();
-  });
-
-  dom.devCfgAlturaNuvens?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.alturaNuvens = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0.4, 2.2);
-    if (dom.devCfgAlturaNuvensVal) {
-      dom.devCfgAlturaNuvensVal.textContent = `${activeProjectConfig.alturaNuvens.toFixed(2)}×`;
-    }
-    refreshCloudsNow();
-  });
-
-  dom.devCfgModoSolar?.addEventListener('change', (event) => {
-    activeProjectConfig.modoSolar = event.target.value === 'carta' ? 'carta' : 'livre';
-    applyProjectConfigToScene(activeProjectConfig, true);
-  });
-
-  dom.devCfgHora?.addEventListener('change', (event) => {
-    const val = Number(event.target.value);
-    if (Number.isFinite(val)) {
-      activeProjectConfig.horaInicial = THREE.MathUtils.clamp(Math.round(val * 20) / 20, 0, 24);
-      applyProjectConfigToScene(activeProjectConfig, true);
-    }
-  });
-
-  dom.devCfgClima?.addEventListener('change', (event) => {
-    const val = event.target.value;
-    if (Object.prototype.hasOwnProperty.call(CLIMA_TO_WEATHER_INDEX, val)) {
-      activeProjectConfig.clima = val;
-      applyProjectConfigToScene(activeProjectConfig, true);
-    }
-  });
-
-  dom.devCfgCorteSolo?.addEventListener('change', (event) => {
-    activeProjectConfig.corteSolo = event.target.value === 'liso' ? 'liso' : 'geologico';
-    applyProjectConfigToScene(activeProjectConfig, true);
-  });
-
-  dom.devCfgIntensidadeLuzes?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.intensidadeLuzes = THREE.MathUtils.clamp(
-      Math.round(val * 20) / 20,
-      LIGHTING_INTENSITY_MIN,
-      LIGHTING_INTENSITY_MAX
-    );
-    if (dom.devCfgIntensidadeLuzesVal) {
-      dom.devCfgIntensidadeLuzesVal.textContent = `${activeProjectConfig.intensidadeLuzes.toFixed(2)}×`;
-    }
-    updateNightLights(solarSystem.getNightFactor());
-  });
-
-  // Custom camera views controls (Dev Mode)
-  dom.btnDevCaptureView?.addEventListener('click', () => {
-    const includeHour = Boolean(dom.devViewLinkHour?.checked);
-    const created = cameraViewManager.captureCurrentView({
-      includeHour,
-      currentHour: solarSystem.getCurrentHour(),
-    });
-    if (!created) {
-      setDevStatus('Limite máximo de 12 vistas personalizadas atingido.', 'error');
-      return;
-    }
-    syncProjectViewsState(created.id);
-    setDevStatus(`Vista "${created.nome}" capturada. Clique em Salvar para gravar.`, 'success');
-  });
-
-  dom.btnDevResetViews?.addEventListener('click', () => {
-    cameraViewManager.restoreDefaultViews();
-    syncProjectViewsState();
-    setDevStatus('Vistas padrão restauradas. Clique em Salvar para gravar.', 'success');
-  });
-
-  // Topographic contour lines controls (Dev Mode)
-  dom.devCfgCurvas?.addEventListener('change', (event) => {
-    activeProjectConfig.curvasNivel = Boolean(event.target.checked);
-    isContoursEnabled = activeProjectConfig.curvasNivel;
-    applyContoursMode();
-  });
-
-  dom.devCfgCurvasStep?.addEventListener('change', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.equidistanciaCurvas = normalizeContourConfig({
-      equidistanciaCurvas: val,
-    }).equidistanciaCurvas;
-    applyContoursMode();
-  });
-
-  dom.devCfgCurvasMestra?.addEventListener('change', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.curvaMestraCada = normalizeContourConfig({
-      curvaMestraCada: val,
-    }).curvaMestraCada;
-    applyContoursMode();
-  });
-
-  dom.devCfgCurvasOpacidade?.addEventListener('input', (event) => {
-    const val = Number(event.target.value);
-    if (!Number.isFinite(val)) return;
-    activeProjectConfig.opacidadeCurvas = normalizeContourConfig({
-      opacidadeCurvas: val,
-    }).opacidadeCurvas;
-    if (dom.devCfgCurvasOpacidadeVal) {
-      dom.devCfgCurvasOpacidadeVal.textContent = `${Math.round(activeProjectConfig.opacidadeCurvas * 100)}%`;
-    }
-    applyContoursMode();
-  });
-
-  dom.devCfgCurvasOcultarGrama?.addEventListener('change', (event) => {
-    activeProjectConfig.ocultarGramaCurvas = Boolean(event.target.checked);
-    applyContoursMode();
-  });
-
-  // Live editing for Ficha Técnica metadata fields
-  const bindDevFichaField = (inputEl, key) => {
-    inputEl?.addEventListener('input', (event) => {
-      activeProjectFicha[key] = String(event.target.value ?? '');
-      const project = projects[activeProjectIndex];
-      if (project) {
-        project.fichaTecnica = buildPersistableFichaSnapshot();
-      }
-      renderFichaTecnica(activeProjectFicha);
-    });
-  };
-  bindDevFichaField(dom.devFichaArea, 'area');
-  bindDevFichaField(dom.devFichaLocalizacao, 'localizacao');
-  bindDevFichaField(dom.devFichaPessoas, 'pessoas');
-  bindDevFichaField(dom.devFichaAno, 'ano');
-  bindDevFichaField(dom.devFichaSoftwares, 'softwares');
-
-  dom.btnDevSave?.addEventListener('click', saveActiveProjectConfig);
-  dom.btnDevCopyJson?.addEventListener('click', copyActiveProjectJson);
-
-  dom.btnDevCopyPublic?.addEventListener('click', async () => {
-    const project = projects[activeProjectIndex];
-    if (!project) return;
-    const url = buildPublicProjectUrl(project);
-    try {
-      await copyTextToClipboard(url);
-      setDevStatus('Link público copiado para a área de transferência.', 'success');
-    } catch {
-      setDevStatus('Não foi possível copiar o link automaticamente.', 'error');
-    }
-  });
-
-  dom.btnDevOpenPublic?.addEventListener('click', () => {
-    const project = projects[activeProjectIndex];
-    if (!project) return;
-    const url = buildPublicProjectUrl(project);
-    window.open(url, '_blank', 'noopener,noreferrer');
-  });
-}
+// Developer / Curation Panel Events (?dev=1 only) are bound inside devPanel.init() (js/devPanel.js)
 
 dom.menuToggle.addEventListener('click', () => {
   const isOpen = dom.sidebar.classList.contains('open');
@@ -7771,11 +6786,7 @@ async function init() {
     setInfoPanelCollapsed(true);
   }
 
-  if (IS_DEV_MODE) {
-    dom.devPanel?.classList.remove('hidden');
-  } else {
-    dom.devPanel?.classList.add('hidden');
-  }
+  devPanel.init();
 
   if (!ENABLE_WHITE_MODEL) {
     isClayMode = false;
@@ -7795,8 +6806,6 @@ async function init() {
 
   updateViewportSize();
   renderPublicViewButtons();
-  renderDevViewsList();
-  solarSystem.syncNorthControlsUI();
   solarSystem.syncDatePresetChips();
   solarSystem.setSolarMode('free');
   solarSystem.applyWeatherPreset();

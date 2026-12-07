@@ -98,6 +98,7 @@ export function createSolarSystem({
   onUpdateFireflies,
   onCancelCameraAnimation,
   onCancelWaterPointer,
+  onDevSolarSync = null,
 }) {
   let weatherIndex = 1; // Default: "Brisa"
   let solarMode = 'free'; // 'free' (Atmosférico / Livre) | 'real' (Carta Solar Real)
@@ -180,16 +181,9 @@ export function createSolarSystem({
     shadowCam.updateProjectionMatrix();
   }
 
-  function syncNorthControlsUI() {
-    const rounded = normalizeNorthAngleDeg(state.northAngleDeg) ?? 0;
-    if (dom.solarNorthSlider) dom.solarNorthSlider.value = String(rounded);
-    if (dom.solarNorthValue) dom.solarNorthValue.textContent = `${rounded}°`;
-    if (dom.solarNorthBadge) {
-      const fromModel = state.modelNorthAngleDeg !== null;
-      dom.solarNorthBadge.classList.toggle('hidden', !fromModel);
-      if (fromModel) {
-        dom.solarNorthBadge.textContent = `NORTE_ ${state.modelNorthAngleDeg}°`;
-      }
+  function notifyDevSolarSync(reason, payload = {}) {
+    if (typeof onDevSolarSync === 'function') {
+      onDevSolarSync({ reason, ...payload });
     }
   }
 
@@ -209,17 +203,6 @@ export function createSolarSystem({
       const chipMd = String(chip.dataset.date || '').slice(5);
       chip.classList.toggle('active', chipMd === md);
     });
-  }
-
-  function syncDevLocationUI() {
-    if (dom.solarCity) dom.solarCity.value = state.cityKey;
-    if (dom.solarLat && document.activeElement !== dom.solarLat) {
-      dom.solarLat.value = String(state.lat);
-    }
-    if (dom.solarLon && document.activeElement !== dom.solarLon) {
-      dom.solarLon.value = String(state.lon);
-    }
-    syncNorthControlsUI();
   }
 
   function updateTimeOfDay(hour) {
@@ -379,9 +362,7 @@ export function createSolarSystem({
     const activeProjectConfig = getActiveProjectConfig();
     if (!isSyncingProjectConfig() && activeProjectConfig) {
       activeProjectConfig.horaInicial = Math.round(currentHour * 20) / 20;
-      if (dom.devCfgHora && document.activeElement !== dom.devCfgHora) {
-        dom.devCfgHora.value = String(Math.round(currentHour * 4) / 4);
-      }
+      notifyDevSolarSync('time', { currentHour });
     }
   }
 
@@ -409,7 +390,7 @@ export function createSolarSystem({
     const activeProjectConfig = getActiveProjectConfig();
     if (!isSyncingProjectConfig() && activeProjectConfig) {
       activeProjectConfig.modoSolar = isReal ? 'carta' : 'livre';
-      if (dom.devCfgModoSolar) dom.devCfgModoSolar.value = activeProjectConfig.modoSolar;
+      notifyDevSolarSync('mode', { modoSolar: activeProjectConfig.modoSolar });
     }
 
     updateTimeOfDay(currentHour);
@@ -447,8 +428,6 @@ export function createSolarSystem({
     if (preset) {
       state.lat = preset.lat;
       state.lon = preset.lon;
-      if (dom.solarLat) dom.solarLat.value = String(preset.lat);
-      if (dom.solarLon) dom.solarLon.value = String(preset.lon);
     }
     const activeProjectConfig = getActiveProjectConfig();
     if (!isSyncingProjectConfig() && activeProjectConfig) {
@@ -457,7 +436,29 @@ export function createSolarSystem({
       activeProjectConfig.longitude = Math.round(state.lon * 100) / 100;
     }
     syncLocationReadonlyUI();
+    notifyDevSolarSync('location');
     updateTimeOfDay(currentHour);
+  }
+
+  function setManualCoords(lat, lon) {
+    if (!Number.isNaN(lat)) state.lat = THREE.MathUtils.clamp(lat, -90, 90);
+    if (!Number.isNaN(lon)) state.lon = THREE.MathUtils.clamp(lon, -180, 180);
+    state.cityKey = 'custom';
+    syncLocationReadonlyUI();
+    notifyDevSolarSync('location');
+    updateTimeOfDay(currentHour);
+  }
+
+  function setNorthAngle(rawDeg, { syncSliderThumb = false } = {}) {
+    const normalized = normalizeNorthAngleDeg(rawDeg) ?? 0;
+    state.northAngleDeg = normalized;
+    const activeProjectConfig = getActiveProjectConfig();
+    if (!isSyncingProjectConfig() && activeProjectConfig) {
+      activeProjectConfig.norteGraus = normalized;
+    }
+    notifyDevSolarSync('north', { syncSliderThumb, normalized });
+    updateTimeOfDay(currentHour);
+    return normalized;
   }
 
   function setSolarArcVisible(visible) {
@@ -477,7 +478,7 @@ export function createSolarSystem({
     const activeProjectConfig = getActiveProjectConfig();
     if (!isSyncingProjectConfig() && activeProjectConfig) {
       activeProjectConfig.clima = WEATHER_KEY_TO_CLIMA[preset.key] || 'brisa';
-      if (dom.devCfgClima) dom.devCfgClima.value = activeProjectConfig.clima;
+      notifyDevSolarSync('weather', { clima: activeProjectConfig.clima });
     }
     updateTimeOfDay(currentHour);
   }
@@ -496,16 +497,13 @@ export function createSolarSystem({
       state.modelNorthAngleDeg = null;
       state.northAngleDeg = 0;
     }
-    syncNorthControlsUI();
+    notifyDevSolarSync('north', { syncSliderThumb: true });
   }
 
   function applyProjectPresets(cfg) {
     state.cityKey = cfg.cidade;
     state.lat = cfg.latitude;
     state.lon = cfg.longitude;
-    if (dom.solarCity) dom.solarCity.value = cfg.cidade;
-    if (dom.solarLat) dom.solarLat.value = String(cfg.latitude);
-    if (dom.solarLon) dom.solarLon.value = String(cfg.longitude);
 
     const resolvedNorth =
       typeof cfg.norteGraus === 'number' && Number.isFinite(cfg.norteGraus)
@@ -514,8 +512,8 @@ export function createSolarSystem({
           ? state.modelNorthAngleDeg
           : 0;
     state.northAngleDeg = resolvedNorth;
-    syncNorthControlsUI();
     syncLocationReadonlyUI();
+    notifyDevSolarSync('location');
 
     weatherIndex = CLIMA_TO_WEATHER_INDEX[cfg.clima] ?? 1;
     sharedAnimUniforms.uWindStrength.value = WEATHER_PRESETS[weatherIndex].wind;
@@ -526,10 +524,10 @@ export function createSolarSystem({
     setSolarMode(cfg.modoSolar === 'carta' ? 'real' : 'free');
   }
 
-  function getPersistableSnapshot(fallbackConfigNorth) {
+  function getPersistableSnapshot(fallbackConfigNorth, fallbackSliderNorth = null) {
     const liveNorth =
       normalizeNorthAngleDeg(state.northAngleDeg) ??
-      normalizeNorthAngleDeg(dom.solarNorthSlider?.value) ??
+      normalizeNorthAngleDeg(fallbackSliderNorth) ??
       normalizeNorthAngleDeg(fallbackConfigNorth) ??
       0;
     return {
@@ -573,19 +571,6 @@ export function createSolarSystem({
       const isCollapsed = dom.solarPanel.classList.toggle('collapsed');
       dom.solarPanelToggle.setAttribute('aria-expanded', String(!isCollapsed));
     });
-    listen(dom.solarCity, 'change', (event) => applyCityPreset(event.target.value));
-
-    const handleManualCoords = () => {
-      const lat = Number(dom.solarLat?.value);
-      const lon = Number(dom.solarLon?.value);
-      if (!Number.isNaN(lat)) state.lat = THREE.MathUtils.clamp(lat, -90, 90);
-      if (!Number.isNaN(lon)) state.lon = THREE.MathUtils.clamp(lon, -180, 180);
-      state.cityKey = 'custom';
-      if (dom.solarCity) dom.solarCity.value = 'custom';
-      updateTimeOfDay(currentHour);
-    };
-    listen(dom.solarLat, 'input', handleManualCoords);
-    listen(dom.solarLon, 'input', handleManualCoords);
 
     dom.solarDateChips?.forEach((chip) => {
       listen(chip, 'click', () => {
@@ -604,23 +589,6 @@ export function createSolarSystem({
       syncDatePresetChips();
       updateTimeOfDay(currentHour);
     });
-
-    const handleNorthSliderUpdate = (event, syncSliderThumb = false) => {
-      const normalized = normalizeNorthAngleDeg(event.target.value) ?? 0;
-      state.northAngleDeg = normalized;
-      const activeProjectConfig = getActiveProjectConfig();
-      if (!isSyncingProjectConfig() && activeProjectConfig) {
-        activeProjectConfig.norteGraus = normalized;
-      }
-      if (syncSliderThumb) {
-        syncNorthControlsUI();
-      } else if (dom.solarNorthValue) {
-        dom.solarNorthValue.textContent = `${normalized}°`;
-      }
-      updateTimeOfDay(currentHour);
-    };
-    listen(dom.solarNorthSlider, 'input', (event) => handleNorthSliderUpdate(event, false));
-    listen(dom.solarNorthSlider, 'change', (event) => handleNorthSliderUpdate(event, true));
 
     listen(dom.btnSolarArc, 'click', () => setSolarArcVisible(!state.showSolarArc));
     listen(dom.btnPlayTime, 'click', toggleTimePlaying);
@@ -657,17 +625,24 @@ export function createSolarSystem({
     setTimePlaying,
     toggleTimePlaying,
     step,
-    syncNorthControlsUI,
     syncLocationReadonlyUI,
     syncDatePresetChips,
-    syncDevLocationUI,
     applyCityPreset,
+    setManualCoords,
+    setNorthAngle,
     setSolarArcVisible,
     applyWeatherPreset,
     cycleWeatherPreset,
     setModelNorthAngle,
     applyProjectPresets,
     getPersistableSnapshot,
+    getLocationState: () => ({
+      cityKey: state.cityKey,
+      lat: state.lat,
+      lon: state.lon,
+      northAngleDeg: state.northAngleDeg,
+      modelNorthAngleDeg: state.modelNorthAngleDeg,
+    }),
     bindControls,
     dispose,
     getCurrentHour: () => currentHour,

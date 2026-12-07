@@ -1,5 +1,10 @@
 # Changelog
 
+## V09 — 2026-12-07
+- Extraído integralmente o modo editor/curadoria (`?dev=1`) de `app.js` (e os vínculos DEV de `js/solar.js`) para `js/devPanel.js` com submódulos coesos (`js/devSync.js`, `js/devTools.js`, todos ≤ 700 linhas): painel lateral `FERRAMENTAS DEV`, inputs de `fichaTecnica`/Norte/Solar/Clima/Solo/Curvas/Escalas Urbanas/Grama/Luzes/Som/Nuvens, métricas `.glb`, editor de vistas (`views.js`) e persistência (`POST /api/save-config`, Copiar JSON, Copiar/Abrir link público).
+- Integrado `createDevPanelController` em `app.js` com injeção explícita de dependências e zero listeners ou exposições DEV na visualização pública, reduzindo `app.js` de 7.839 para 6.848 linhas (252,5 KB) com `init();` intacto.
+- Confirmado serviço MIME `application/javascript; charset=utf-8` em `server.ps1` para `/js/devPanel.js`, `/js/devSync.js` e `/js/devTools.js`.
+
 ## V08 — 2026-12-07
 - Extraído o sistema solar completo (ciclo 24h Livre/Carta Solar, posição Sol/Lua, iluminação direcional/hemisférica, neblina/céu, `uNightFactor`, orientação `NORTE_` e persistência de `norteGraus`, clima e Play/Pause automático `TIME_PLAY_SPEED = 0.65`) de `app.js` para `js/solar.js` com submódulos coesos (`js/solarArc.js`, `js/solarMath.js`, todos ≤ 700 linhas).
 - Integrado `createSolarSystem` em `app.js` com pausa automática inteligente (slider manual, drag Sol↔Lua, vista com hora fixa e troca de projeto) e confirmado botão compacto `#btnPlayTime` (`index.html`/`styles.css`) com atalho `P`, reduzindo `app.js` de 9.070 para 7.839 linhas (294,1 KB) com `init();` intacto.

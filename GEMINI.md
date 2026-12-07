@@ -28,7 +28,9 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/solarMath.js` | Ativo | Efeméride solar pura (NOAA/Spencer), presets de cidade/clima e normalização de ângulo `NORTE_` |
 | `js/wildlife.js` | Planejado | Fauna aérea e partículas atmosféricas (pássaros, borboletas e fumaça) |
 | `js/loader.js` | Planejado | Descoberta (`/api/models`/`models.json`), carregamento `.glb`, enquadramento e `disposeObject3D` |
-| `js/devPanel.js` | Planejado | Painel de curadoria `?dev=1`, persistência de `projeto.json` e bindings de UI |
+| `js/devPanel.js` | Ativo | Controlador do painel de curadoria `?dev=1`, exibição condicional e bindings exclusivos de UI |
+| `js/devSync.js` | Ativo | Registro DOM de `#dev-panel` e sincronização bidirecional de `config`, `fichaTecnica`, Norte e Carta Solar |
+| `js/devTools.js` | Ativo | Métricas `.glb`, editor de vistas (`views.js`), status DEV e persistência (`POST /api/save-config`, JSON e link público) |
 
 ## Regras de Ouro para Agentes
 
