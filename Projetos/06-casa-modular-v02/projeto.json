@@ -1,14 +1,15 @@
 {
   "id": "06-casa-modular-v02",
-  "arquivo": "Casa Modular V02.glb",
   "titulo": "Casa Modular V02",
+  "arquivo": "Casa Modular V02.glb",
   "config": {
     "grama": true,
     "alturaGrama": 1,
     "densidadeGrama": 1,
-    "densidadeFlores": 1,
+    "densidadeFlores": 1.1,
     "borboletas": true,
     "copasProcedurais": true,
+    "densidadeFolhas": 0.3,
     "passaros": true,
     "nuvens": true,
     "quantidadeNuvens": 4,
@@ -46,6 +47,5 @@
     "ocultarGramaCurvas": true,
     "intensidadeLuzes": 1,
     "vistas": []
-  },
-  "fichaTecnica": {}
+  }
 }
