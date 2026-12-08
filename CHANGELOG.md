@@ -1,5 +1,9 @@
 # Changelog
 
+## V14 — 2026-12-07
+- Adicionado fallback de salvamento direto via GitHub REST API (`TiquinhoMafioso/portfolio-maquete`, branch `main`) no botão **Salvar no projeto** (`js/devTools.js`, `js/devSync.js`, `index.html`) quando `POST /api/save-config` estiver indisponível (ex.: GitHub Pages), buscando o `sha` atual de `Projetos/<pasta>/projeto.json` e enviando `PUT` em Base64 UTF-8.
+- Adicionado gerenciamento local do Personal Access Token (`localStorage.getItem('gh_portfolio_token')`) via `prompt()` automático e botão de configurar/trocar/limpar token no painel `?dev=1`, sem nunca gravar credenciais em arquivos do projeto.
+
 ## V13 — 2026-12-07
 - Adicionado controle **Densidade das folhas** (`densidadeFolhas`, `0.25–1.0`, padrão `1.0` / `25%–100%`) em `js/state.js`, `js/projectLoader.js` (compatível com `projeto.json` antigos e persistido via `/api/save-config`) e no painel `?dev=1` (`index.html`, `js/devSync.js`, `js/devPanel.js`, `js/sceneController.js`).
 - Integrado uniform compartilhado `uLeafDensity` nos shaders de `MAT_COPA*` (`js/vegetationShaders.js`, `js/materials.js`, `js/canopyScatter.js`, `app.js`) com descarte determinístico por tufo/galho (`hash13Leaf`), ajuste fino de `alphaTest` e `customDepthMaterial` sincronizado para sombras proporcionais e limpeza completa em `dispose`.

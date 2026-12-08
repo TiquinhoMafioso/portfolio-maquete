@@ -5,6 +5,42 @@ import { formatHour } from './solar.js';
 // ES Module nativo — usado exclusivamente por js/devPanel.js (?dev=1).
 // ============================================================================
 
+const GH_TOKEN_STORAGE_KEY = 'gh_portfolio_token';
+const GH_REPO_OWNER = 'TiquinhoMafioso';
+const GH_REPO_NAME = 'portfolio-maquete';
+const GH_REPO_BRANCH = 'main';
+
+function readStoredGhToken() {
+  try { return (window.localStorage.getItem(GH_TOKEN_STORAGE_KEY) || '').trim(); } catch { return ''; }
+}
+
+function writeStoredGhToken(token) {
+  try {
+    const clean = String(token || '').trim();
+    if (clean) window.localStorage.setItem(GH_TOKEN_STORAGE_KEY, clean);
+    else window.localStorage.removeItem(GH_TOKEN_STORAGE_KEY);
+    return true;
+  } catch { return false; }
+}
+
+function encodeUtf8Base64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
+}
+
+function buildGitHubContentsUrl(relPath) {
+  const encodedPath = relPath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  return `https://api.github.com/repos/${GH_REPO_OWNER}/${GH_REPO_NAME}/contents/${encodedPath}`;
+}
+
+function resolveProjectFolder(project) {
+  if (project?.folder) return project.folder;
+  const segs = String(project?.file || '').replace(/\\/g, '/').replace(/^\/+/, '').split('/');
+  return segs.length >= 3 && segs[0].toLowerCase() === 'projetos' ? segs[1] : null;
+}
+
 export function formatBytes(bytes) {
   if (!bytes || Number.isNaN(bytes)) return '—';
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -420,6 +456,111 @@ export function createDevPersistenceController({
     });
   }
 
+  function buildProjetoJsonObject(project, configSnapshot, fichaSnapshot) {
+    const baseFile =
+      project.arquivo || String(project.file || '').replace(/\\/g, '/').split('/').pop();
+    return {
+      id:
+        project.id ||
+        project.folder ||
+        formatDisplayName(baseFile).toLowerCase().replace(/\s+/g, '-'),
+      titulo: project.titulo || project.name,
+      ...(project.subtitulo ? { subtitulo: project.subtitulo } : {}),
+      arquivo: baseFile,
+      ...(Object.keys(fichaSnapshot).length > 0 ? { fichaTecnica: fichaSnapshot } : {}),
+      config: configSnapshot,
+    };
+  }
+
+  function syncGhTokenButtonUI() {
+    if (!devDom.btnDevGhToken) return;
+    const hasToken = Boolean(readStoredGhToken());
+    devDom.btnDevGhToken.textContent = hasToken
+      ? 'Token GitHub salvo · Trocar / Limpar'
+      : 'Configurar token GitHub';
+  }
+
+  function promptForGhToken(isManagingExisting = false) {
+    const existing = readStoredGhToken();
+    const message = isManagingExisting && existing
+      ? 'Token GitHub ativo no localStorage.\nDigite um novo Personal Access Token para trocar, ou deixe em branco e clique OK para LIMPAR:'
+      : 'Servidor local indisponível.\nInforme seu Personal Access Token (PAT) do GitHub para salvar direto no repositório (salvo apenas no localStorage deste navegador):';
+    const entered = window.prompt(message, '');
+    if (entered === null) return { cancelled: true, token: existing };
+
+    const clean = entered.trim();
+    writeStoredGhToken(clean);
+    syncGhTokenButtonUI();
+    return { cancelled: false, token: clean };
+  }
+
+  async function saveViaGitHubApi(project, configSnapshot, fichaSnapshot) {
+    const folder = resolveProjectFolder(project);
+    if (!folder) {
+      throw new Error('Pasta do projeto não identificada para envio ao GitHub.');
+    }
+
+    let token = readStoredGhToken();
+    if (!token) {
+      const promptResult = promptForGhToken(false);
+      if (promptResult.cancelled || !promptResult.token) {
+        setDevStatus('Salvamento cancelado. Use "Copiar JSON" ou configure o token GitHub.', 'error');
+        return false;
+      }
+      token = promptResult.token;
+    }
+
+    const relPath = `Projetos/${folder}/projeto.json`;
+    const apiUrl = buildGitHubContentsUrl(relPath);
+    const headers = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+
+    setDevStatus(`Salvando ${relPath} direto no GitHub...`);
+
+    const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(GH_REPO_BRANCH)}`, {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+
+    let currentSha;
+    if (getRes.ok) {
+      const fileData = await getRes.json();
+      currentSha = fileData?.sha;
+    } else if (getRes.status === 401 || getRes.status === 403) {
+      throw new Error(`Token GitHub sem permissão (HTTP ${getRes.status}). Clique em "Trocar / Limpar".`);
+    } else if (getRes.status !== 404) {
+      throw new Error(`Erro ao consultar arquivo no GitHub (HTTP ${getRes.status}).`);
+    }
+
+    const projetoJsonObj = buildProjetoJsonObject(project, configSnapshot, fichaSnapshot);
+    const contentText = `${JSON.stringify(projetoJsonObj, null, 2)}\n`;
+
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: `chore(portfolio): atualizar ${relPath}`,
+        content: encodeUtf8Base64(contentText),
+        branch: GH_REPO_BRANCH,
+        ...(currentSha ? { sha: currentSha } : {}),
+      }),
+    });
+
+    if (!putRes.ok) {
+      if (putRes.status === 401 || putRes.status === 403) {
+        throw new Error(`Token GitHub inválido ou sem permissão (HTTP ${putRes.status}).`);
+      }
+      throw new Error(`Falha ao enviar para o GitHub (HTTP ${putRes.status}).`);
+    }
+
+    setDevStatus(`Salvo direto no GitHub (${relPath}).`, 'success');
+    return true;
+  }
+
   async function saveActiveProjectConfig() {
     const project = getActiveProject();
     if (!project) return;
@@ -467,12 +608,17 @@ export function createDevPersistenceController({
         result.projetoJson ||
         (project.folder ? `Projetos/${project.folder}/projeto.json` : 'projeto.json');
       setDevStatus(`Salvo em ${targetLabel} e models.json.`, 'success');
-    } catch (err) {
-      console.warn('Falha ao salvar via /api/save-config:', err);
-      setDevStatus(
-        'Servidor local indisponível. Use "Copiar JSON" para colar em projeto.json.',
-        'error'
-      );
+    } catch (localErr) {
+      console.warn('Servidor local indisponível para /api/save-config, tentando GitHub API:', localErr);
+      try {
+        await saveViaGitHubApi(project, configSnapshot, fichaSnapshot);
+      } catch (ghErr) {
+        console.warn('Falha ao salvar via GitHub API:', ghErr);
+        setDevStatus(
+          ghErr?.message || 'Falha ao salvar no GitHub. Use "Copiar JSON" para colar em projeto.json.',
+          'error'
+        );
+      }
     } finally {
       if (devDom.btnDevSave) devDom.btnDevSave.disabled = false;
     }
@@ -482,20 +628,12 @@ export function createDevPersistenceController({
     const project = getActiveProject();
     if (!project) return;
 
-    const baseFile =
-      project.arquivo || String(project.file || '').replace(/\\/g, '/').split('/').pop();
     const fichaSnapshot = buildPersistableFichaSnapshot();
-    const projetoJsonObj = {
-      id:
-        project.id ||
-        project.folder ||
-        formatDisplayName(baseFile).toLowerCase().replace(/\s+/g, '-'),
-      titulo: project.titulo || project.name,
-      ...(project.subtitulo ? { subtitulo: project.subtitulo } : {}),
-      arquivo: baseFile,
-      ...(Object.keys(fichaSnapshot).length > 0 ? { fichaTecnica: fichaSnapshot } : {}),
-      config: buildPersistableConfigSnapshot(),
-    };
+    const projetoJsonObj = buildProjetoJsonObject(
+      project,
+      buildPersistableConfigSnapshot(),
+      fichaSnapshot
+    );
 
     try {
       await copyTextToClipboard(JSON.stringify(projetoJsonObj, null, 2));
@@ -506,8 +644,22 @@ export function createDevPersistenceController({
   }
 
   function bindControls() {
+    syncGhTokenButtonUI();
     listen(devDom.btnDevSave, 'click', saveActiveProjectConfig);
     listen(devDom.btnDevCopyJson, 'click', copyActiveProjectJson);
+    listen(devDom.btnDevGhToken, 'click', () => {
+      const hadToken = Boolean(readStoredGhToken());
+      const res = promptForGhToken(hadToken);
+      if (res.cancelled) return;
+      if (res.token) {
+        setDevStatus(
+          hadToken ? 'Token GitHub atualizado no localStorage.' : 'Token GitHub salvo no localStorage.',
+          'success'
+        );
+      } else {
+        setDevStatus('Token GitHub removido do localStorage.');
+      }
+    });
 
     listen(devDom.btnDevCopyPublic, 'click', async () => {
       const project = getActiveProject();

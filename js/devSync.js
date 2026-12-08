@@ -91,6 +91,7 @@ export function queryDevDom() {
     btnDevCopyJson: document.getElementById('btn-dev-copy-json'),
     btnDevCopyPublic: document.getElementById('btn-dev-copy-public'),
     btnDevOpenPublic: document.getElementById('btn-dev-open-public'),
+    btnDevGhToken: document.getElementById('btn-dev-gh-token'),
     devStatusMsg: document.getElementById('dev-status-msg'),
   };
 }
