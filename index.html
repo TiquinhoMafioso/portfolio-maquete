@@ -392,6 +392,14 @@
                     <span>Jardim de chuva nos passeios urbanos</span>
                     <input id="dev-cfg-jardim-chuva-passeio" type="checkbox" checked />
                   </label>
+                  <label class="dev-switch-row">
+                    <span>Gradil nos lotes marcados</span>
+                    <input id="dev-cfg-gradil-ativo" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Abertura de acesso na testada</span>
+                    <input id="dev-cfg-portao-gradil" type="checkbox" checked />
+                  </label>
                 </div>
                 <div class="dev-slider-group">
                   <label class="dev-slider-field" for="dev-cfg-altura-meio-fio">
@@ -409,6 +417,22 @@
                     </div>
                     <input id="dev-cfg-largura-jardim-passeio" class="sun-slider dev-range-slider" type="range" min="20"
                       max="45" step="1" value="32" aria-label="Largura do canteiro central de jardim de chuva em porcentagem" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-recuo-gradil">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Recuo da calçada (m)</span>
+                      <span id="dev-cfg-recuo-gradil-val" class="dev-slider-value">0.40 m</span>
+                    </div>
+                    <input id="dev-cfg-recuo-gradil" class="sun-slider dev-range-slider" type="range" min="0.15"
+                      max="1.50" step="0.05" value="0.40" aria-label="Recuo interno do gradil em metros" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-altura-gradil">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Altura do gradil (m)</span>
+                      <span id="dev-cfg-altura-gradil-val" class="dev-slider-value">1.20 m</span>
+                    </div>
+                    <input id="dev-cfg-altura-gradil" class="sun-slider dev-range-slider" type="range" min="0.80"
+                      max="2.20" step="0.05" value="1.20" aria-label="Altura do gradil metálico em metros" />
                   </label>
                 </div>
               </div>
@@ -447,6 +471,20 @@
                     </div>
                     <input id="dev-cfg-densidade-folhas" class="sun-slider dev-range-slider" type="range" min="0.25"
                       max="1.0" step="0.05" value="1.0" aria-label="Densidade das folhas das copas" />
+                  </label>
+                  <div class="dev-sub-divider" aria-hidden="true"></div>
+                  <label class="dev-switch-row"
+                    title="Substituir marcadores MAT_ARVORE_PROXY e prefixo ARVORE_ por árvores 3D instanciadas">
+                    <span>Árvores dos marcadores</span>
+                    <input id="dev-cfg-arvores-proxy" type="checkbox" checked />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-escala-arvores-proxy">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Escala das copas</span>
+                      <span id="dev-cfg-escala-arvores-proxy-val" class="dev-slider-value">1.00×</span>
+                    </div>
+                    <input id="dev-cfg-escala-arvores-proxy" class="sun-slider dev-range-slider" type="range" min="0.6"
+                      max="1.5" step="0.05" value="1.0" aria-label="Escala das copas das árvores dos marcadores" />
                   </label>
                   <div class="dev-sub-divider" aria-hidden="true"></div>
                   <label class="dev-switch-row"

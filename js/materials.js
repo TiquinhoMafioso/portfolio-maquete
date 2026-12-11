@@ -94,6 +94,7 @@ export function detectSemanticTag(node, stopAt) {
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CANTEIRO'))) return 'MAT_CANTEIRO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CAMINHO'))) return 'MAT_CAMINHO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA_PARQUE'))) return 'MAT_GRAMA_PARQUE';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_LOTE_GRADIL'))) return 'MAT_LOTE_GRADIL';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA'))) return 'MAT_GRAMA';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_TERRENO'))) return 'MAT_TERRENO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_PEDRA'))) return 'MAT_PEDRA';
@@ -391,6 +392,7 @@ export function createMaterialSystem({
     const medianMeshes = [];
     const promenadeMeshes = [];
     const rainGardenMeshes = [];
+    const lotFenceMeshes = [];
     const canopyEntries = [];
     const pineCanopyEntries = [];
     const warmLightMeshes = [];
@@ -488,21 +490,19 @@ export function createMaterialSystem({
         }
 
         case 'MAT_GRAMA_PARQUE':
+        case 'MAT_LOTE_GRADIL':
         case 'MAT_GRAMA': {
-          const grassBase = createSeamlessGroundMaterial(
-            origMat,
-            'grass',
-            hydrology,
-            groundPalette,
-            treeSoilData,
-            waterBankData
-          );
+          const grassBase = createSeamlessGroundMaterial(origMat, 'grass', hydrology, groundPalette, treeSoilData, waterBankData);
           node.material = grassBase;
           node.userData.originalMaterial = grassBase;
           node.userData.semanticTag = tag;
           node.userData.isContourGround = true;
           grassMeshes.push(node);
           if (tag === 'MAT_GRAMA_PARQUE') parkGrassMeshes.push(node);
+          if (tag === 'MAT_LOTE_GRADIL') {
+            node.userData.isLotFence = true;
+            lotFenceMeshes.push(node);
+          }
           break;
         }
 
@@ -670,8 +670,9 @@ export function createMaterialSystem({
 
     return {
       grassMeshes, parkGrassMeshes, terrainMeshes, asphaltMeshes, sidewalkMeshes, medianMeshes,
-      promenadeMeshes, rainGardenMeshes, canopyEntries, pineCanopyEntries, warmLightMeshes,
-      coolLightMeshes, waterMaterials, waterMeshes, soilCutMeshes, baseCanopyMeshes, smokeSystems,
+      promenadeMeshes, rainGardenMeshes, lotFenceMeshes, canopyEntries, pineCanopyEntries,
+      warmLightMeshes, coolLightMeshes, waterMaterials, waterMeshes, soilCutMeshes,
+      baseCanopyMeshes, smokeSystems,
     };
   }
 

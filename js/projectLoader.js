@@ -16,6 +16,11 @@ import {
   collectRoadMeshes,
   normalizeRoadEmbellishmentConfig,
 } from './roadEmbellishment.js';
+import {
+  DEFAULT_TREE_PROXY_CONFIG,
+  extractTreeProxyMarkers,
+  normalizeTreeProxyConfig,
+} from './treeScatter.js';
 import { isTransparentGlassMesh } from './materials.js';
 import { DEFAULT_LEAF_DENSITY, normalizeLeafDensity } from './vegetationShaders.js';
 import { CITY_PRESETS, CLIMA_TO_WEATHER_INDEX, readRawNorthAngleDeg } from './solar.js';
@@ -48,6 +53,7 @@ export const DEFAULT_PROJECT_CONFIG = {
   quantidadeAnimais: 4,
   vincularEscalaUrbana: true,
   ...DEFAULT_ROAD_EMBELLISHMENT_CONFIG,
+  ...DEFAULT_TREE_PROXY_CONFIG,
   ecossistemaLeito: true,
   aguaInterativa: true,
   fumaca: true,
@@ -141,6 +147,7 @@ export function normalizeProjectConfig(raw) {
   const grassCfg = normalizeGrassConfig(src);
   const densidadeFolhas = normalizeLeafDensity(src.densidadeFolhas);
   const roadEmbellishCfg = normalizeRoadEmbellishmentConfig(src);
+  const treeProxyCfg = normalizeTreeProxyConfig(src);
   const contourCfg = normalizeContourConfig(src);
   const lightingCfg = normalizeLightingConfig(src);
   const vistas = normalizeCustomViews(src.vistas, DEFAULT_CAMERA_FOV);
@@ -175,6 +182,7 @@ export function normalizeProjectConfig(raw) {
         ? Boolean(src.vincularEscalaUrbana)
         : DEFAULT_PROJECT_CONFIG.vincularEscalaUrbana,
     ...roadEmbellishCfg,
+    ...treeProxyCfg,
     ecossistemaLeito:
       src.ecossistemaLeito !== undefined ? Boolean(src.ecossistemaLeito) : DEFAULT_PROJECT_CONFIG.ecossistemaLeito,
     aguaInterativa:
@@ -301,6 +309,7 @@ export function createProjectLoader({
   lightingSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   grassSystem,
   solarSystem,
   audioEngine,
@@ -414,6 +423,7 @@ export function createProjectLoader({
       lightingSystem.onModelDisposed();
       urbanLifeSystem.onModelDisposed();
       roadEmbellishmentSystem?.onModelDisposed?.();
+      treeScatterSystem?.onModelDisposed?.();
       grassSystem.onModelDisposed();
       activeDynamicState.trafficSystem = null;
       activeDynamicState.pedestrianSystem = null;
@@ -587,9 +597,17 @@ export function createProjectLoader({
 
         // Normalize scale & center via Box3 first so semantic procedural scattering uses consistent world units
         frameModel(modelContainer);
+        const detectedTreeProxies = extractTreeProxyMarkers(gltf.scene);
         const detectedRoadMeshes = collectRoadMeshes(gltf.scene);
+        wrapper.userData.treeProxies = detectedTreeProxies;
         wrapper.userData.roadMeshes = detectedRoadMeshes;
-        semanticProcessor.processSemanticModel(wrapper, gltf.scene, project.name, detectedRoadMeshes);
+        semanticProcessor.processSemanticModel(
+          wrapper,
+          gltf.scene,
+          project.name,
+          detectedRoadMeshes,
+          detectedTreeProxies
+        );
 
         scene.add(wrapper);
         activeModelGroup = wrapper;

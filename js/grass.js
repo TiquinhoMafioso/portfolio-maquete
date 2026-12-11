@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import { buildRainGardenVegetationSet } from './rainGardenVegetation.js';
+import {
+  collectBuildingMeshes,
+  buildBuildingExclusionField,
+  computeUpwardSurfaceAreaXZ,
+} from './grassExclusion.js';
 
 export const DEFAULT_GRASS_CONFIG = Object.freeze({
   alturaGrama: 1.0,
@@ -975,18 +980,24 @@ export function createGrassSystem({
 
   function scatter({
     grassMeshes = [],
+    lotFenceMeshes = [],
     terrainMeshes = [],
     asphaltMeshes = [],
     sidewalkMeshes = [],
+    medianMeshes = [],
+    rainGardenMeshes = [],
     hydrology = null,
     waterBankData = null,
     parentGroup,
     pathData = null,
     treeSoilData = null,
     siteBox = null,
+    sceneRoot = null,
+    modelScale = 1.0,
     initialConfig = null,
   }) {
-    if (!grassMeshes || grassMeshes.length === 0 || !parentGroup) {
+    const allGrassMeshes = Array.from(new Set([...(grassMeshes || []), ...(lotFenceMeshes || [])]));
+    if (allGrassMeshes.length === 0 || !parentGroup) {
       return { grassCount: 0, tallClumpCount: 0, flowerCount: 0, flowerPatches: [] };
     }
 
@@ -996,9 +1007,16 @@ export function createGrassSystem({
       ...(initialConfig || {}),
     };
 
-    // Build fast 2D distance field around MAT_CALCADA & MAT_ASFALTO for soft curb feathering
-    const hardscapeMeshes = [...asphaltMeshes, ...sidewalkMeshes];
+    // Build fast 2D distance fields around hardscape edges & building footprints (XZ projection)
+    const hardscapeMeshes = [
+      ...asphaltMeshes,
+      ...sidewalkMeshes,
+      ...medianMeshes,
+      ...rainGardenMeshes,
+    ];
     const hardscapeField = buildHardscapeFeatherField(hardscapeMeshes, siteBox);
+    const buildingMeshes = sceneRoot ? collectBuildingMeshes(sceneRoot) : [];
+    const buildingField = buildBuildingExclusionField(buildingMeshes, allGrassMeshes, siteBox, modelScale);
 
     const maxTotalInstances = 19000;
     const spilloverBudget = terrainMeshes.length > 0 ? 3800 : 0;
@@ -1010,7 +1028,7 @@ export function createGrassSystem({
     const meshEntries = [];
     let totalArea = 0;
 
-    for (const mesh of grassMeshes) {
+    for (const mesh of allGrassMeshes) {
       if (!mesh.geometry || !mesh.geometry.attributes?.position) continue;
       let sampler;
       try {
@@ -1019,9 +1037,10 @@ export function createGrassSystem({
         continue;
       }
       mesh.updateMatrixWorld(true);
+      const exactArea = computeUpwardSurfaceAreaXZ(mesh);
       const meshBox = new THREE.Box3().setFromObject(mesh);
       const meshSize = meshBox.getSize(new THREE.Vector3());
-      const approxArea = Math.max(meshSize.x * meshSize.z, 0.15);
+      const approxArea = Math.max(exactArea > 1e-4 ? exactArea : meshSize.x * meshSize.z, 0.08);
       totalArea += approxArea;
       meshEntries.push({ mesh, sampler, approxArea });
     }
@@ -1097,10 +1116,11 @@ export function createGrassSystem({
         }
       }
 
-      // 2. MAT_CALCADA & MAT_ASFALTO hardscape curb feathering
+      // 2. MAT_CALCADA, MAT_PASSEIO_URBANO, MAT_ASFALTO & hardscape curb setback/feathering
       if (hardscapeField.hasHardscape) {
         const hDist = hardscapeField.sampleDistAt(wx, wz);
-        if (hDist <= 0.015) return null;
+        const hClear = Math.max(0.015, 0.04 * modelScale);
+        if (hDist <= hClear) return null;
         if (hDist < 0.28) {
           const curbWarp = (organicNoise2D(wx * 4.6 + 8.1, wz * 4.6 - 5.3) - 0.5) * 0.07;
           const t = THREE.MathUtils.clamp((hDist + curbWarp) / 0.28, 0, 1);
@@ -1108,6 +1128,24 @@ export function createGrassSystem({
           heightMul *= THREE.MathUtils.lerp(0.36, 1.0, THREE.MathUtils.smoothstep(t, 0, 1));
           keepProb *= THREE.MathUtils.lerp(0.32, 1.0, t);
           tallKeepProb *= THREE.MathUtils.smoothstep(t, 0.42, 1.0);
+        }
+      }
+
+      // 2.5 Building footprint exclusion (prevents tufts inside edifications & feathers along walls)
+      if (buildingField.hasBuildings) {
+        const bldgDist = buildingField.sampleDistAt(wx, wz);
+        if (bldgDist <= buildingField.clearanceWorld) return null;
+        if (bldgDist < buildingField.featherEndWorld) {
+          const t = THREE.MathUtils.clamp(
+            (bldgDist - buildingField.clearanceWorld) /
+              Math.max(buildingField.featherEndWorld - buildingField.clearanceWorld, 1e-4),
+            0,
+            1
+          );
+          nearEdge = true;
+          heightMul *= THREE.MathUtils.lerp(0.40, 1.0, THREE.MathUtils.smoothstep(t, 0, 1));
+          keepProb *= THREE.MathUtils.lerp(0.38, 1.0, t);
+          tallKeepProb *= THREE.MathUtils.smoothstep(t, 0.45, 1.0);
         }
       }
 
@@ -1164,7 +1202,7 @@ export function createGrassSystem({
       normalMatrix.getNormalMatrix(mesh.matrixWorld);
 
       let accepted = 0;
-      const maxAttempts = targetCount * 3;
+      const maxAttempts = targetCount * 6;
       for (
         let attempt = 0;
         attempt < maxAttempts && accepted < targetCount && basePool.length < primaryBudget;
@@ -1273,6 +1311,7 @@ export function createGrassSystem({
           if (spawnChance > 0 && Math.random() < spawnChance) {
             if (pathData?.hasPath && pathData.sampleAt(worldPos.x, worldPos.z).inPath) continue;
             if (hardscapeField.hasHardscape && hardscapeField.sampleDistAt(worldPos.x, worldPos.z) < 0.14) continue;
+            if (buildingField.hasBuildings && buildingField.sampleDistAt(worldPos.x, worldPos.z) < buildingField.featherEndWorld * 0.75) continue;
             if (centerTreeSoil && (centerTreeSoil.inTrunk || centerTreeSoil.inSoilCore)) continue;
 
             const bedSpeciesHash = organicNoise2D(worldPos.x * 0.45 + 29.1, worldPos.z * 0.45 - 17.4);
@@ -1297,6 +1336,7 @@ export function createGrassSystem({
 
               if (pathData?.hasPath && pathData.sampleAt(tuftPos.x, tuftPos.z).inPath) continue;
               if (hardscapeField.hasHardscape && hardscapeField.sampleDistAt(tuftPos.x, tuftPos.z) < 0.12) continue;
+              if (buildingField.hasBuildings && buildingField.sampleDistAt(tuftPos.x, tuftPos.z) < buildingField.clearanceWorld * 1.4) continue;
 
               let treeFlowerScale = 1.0;
               if (treeSoilData?.hasTrees) {

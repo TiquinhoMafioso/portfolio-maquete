@@ -80,6 +80,10 @@
  * @property {boolean} canteiroVivo - Ativa grama/vegetação baixa procedural em `MAT_CANTEIRO`.
  * @property {boolean} jardimChuvaPasseio - Ativa jardim de chuva central automático em `MAT_PASSEIO_URBANO`.
  * @property {number} larguraJardimPasseio - Largura do canteiro central de jardim de chuva em % do corredor (20–45, padrão 32).
+ * @property {boolean} gradilAtivo - Ativa gradis metálicos procedurais nos lotes `MAT_LOTE_GRADIL`.
+ * @property {number} recuoGradil - Recuo interno do gradil em relação à calçada/borda em metros (0.15–1.50, padrão 0.40).
+ * @property {number} alturaGradil - Altura do gradil metálico em metros (0.80–2.20, padrão 1.20).
+ * @property {boolean} portaoGradil - Abre vão de acesso de 3.2 m na testada voltada à calçada/passeio mais próximo.
  * @property {boolean} grama - Ativa grama instanciada 3D em `MAT_GRAMA` / `MAT_GRAMA_PARQUE`.
  * @property {number} alturaGrama - Multiplicador de altura das lâminas de grama (0.35–1.8).
  * @property {number} densidadeGrama - Multiplicador de densidade da grama (0.4–1.0).
@@ -87,6 +91,8 @@
  * @property {boolean} borboletas - Ativa borboletas animadas sobre áreas verdes.
  * @property {boolean} copasProcedurais - Ativa folhagem/copas procedurais em vegetação.
  * @property {number} densidadeFolhas - Multiplicador de densidade das folhas das copas (0.25–1.0).
+ * @property {boolean} arvoresProxyAtivo - Substitui marcadores `MAT_ARVORE_PROXY`/`ARVORE_` por árvores 3D instanciadas.
+ * @property {number} escalaArvoresProxy - Multiplicador de escala das copas das árvores proxy (0.6–1.5, padrão 1.0).
  * @property {boolean} passaros - Ativa bandos de pássaros circulando a maquete.
  * @property {boolean} nuvens - Ativa nuvens volumétricas 3D por raymarching.
  * @property {number} quantidadeNuvens - Quantidade de nuvens na cena.
@@ -199,6 +205,10 @@ export const DEFAULT_PROJECT_CONFIG = Object.freeze({
   canteiroVivo: true,
   jardimChuvaPasseio: true,
   larguraJardimPasseio: 32,
+  gradilAtivo: true,
+  recuoGradil: 0.40,
+  alturaGradil: 1.20,
+  portaoGradil: true,
   grama: true,
   alturaGrama: 1.0,
   densidadeGrama: 1.0,
@@ -206,6 +216,8 @@ export const DEFAULT_PROJECT_CONFIG = Object.freeze({
   borboletas: true,
   copasProcedurais: true,
   densidadeFolhas: 1.0,
+  arvoresProxyAtivo: true,
+  escalaArvoresProxy: 1.0,
   passaros: true,
   nuvens: true,
   quantidadeNuvens: 4,

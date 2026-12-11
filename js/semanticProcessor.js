@@ -36,6 +36,7 @@ export function createSemanticProcessor({
   lightingSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   solarSystem,
   audioEngine,
   getModelBounds,
@@ -69,6 +70,7 @@ export function createSemanticProcessor({
     lightingSystem.onModelDisposed();
     urbanLifeSystem.onModelDisposed();
     roadEmbellishmentSystem?.onModelDisposed?.();
+    treeScatterSystem?.onModelDisposed?.();
     activeDynamicState.smokeSystems.length = 0;
     activeDynamicState.soilCutMeshes.length = 0;
     activeDynamicState.trafficSystem = null;
@@ -93,7 +95,7 @@ export function createSemanticProcessor({
     audioEngine.onModelDisposed();
   }
 
-  function processSemanticModel(modelRoot, gltfScene, projectName, detectedRoadMeshes = null) {
+  function processSemanticModel(modelRoot, gltfScene, projectName, detectedRoadMeshes = null, detectedTreeProxies = null) {
     clearDynamicSceneState();
     modelRoot.updateMatrixWorld(true);
 
@@ -195,7 +197,7 @@ export function createSemanticProcessor({
       if (tag === 'MAT_TERRENO') terrainPreMeshes.push(node);
       if (tag === 'MAT_AGUA') waterPreMeshes.push(node);
       if (tag === 'MAT_PEDRA' || tag === 'PEDRA_') rockPreMeshes.push(node);
-      if (tag === 'MAT_GRAMA' || tag === 'MAT_GRAMA_PARQUE') {
+      if (tag === 'MAT_GRAMA' || tag === 'MAT_GRAMA_PARQUE' || tag === 'MAT_LOTE_GRADIL') {
         grassPreMeshes.push(node);
       }
       if (tag === 'MAT_CANTEIRO') {
@@ -301,6 +303,7 @@ export function createSemanticProcessor({
       medianMeshes = [],
       promenadeMeshes = [],
       rainGardenMeshes = [],
+      lotFenceMeshes = [],
       canopyEntries,
       pineCanopyEntries,
       warmLightMeshes,
@@ -353,34 +356,30 @@ export function createSemanticProcessor({
     }
     contourSystem.setModelMetrics(getActiveModelScale(), contourBaseY);
 
-    // Pass 3: Scatter InstancedMesh vegetation (grass, flowers, butterflies, canopies & shore)
-    const grassResult = grassSystem.scatter({
-      grassMeshes,
-      terrainMeshes,
-      asphaltMeshes,
-      sidewalkMeshes: [...sidewalkMeshes, ...promenadeMeshes],
-      hydrology,
-      waterBankData,
-      parentGroup: modelRoot,
-      pathData,
-      treeSoilData,
-      siteBox: modelBox,
-      initialConfig: activeProjectConfig,
-    });
-    const { grassCount, tallClumpCount, flowerCount, fireflyCount = 0, flowerPatches } = grassResult;
-
-    // Pass 3.2: Procedural road embellishment (curbs, crosswalks, median grass, promenade edging & rain gardens)
+    // Pass 3: Scatter InstancedMesh vegetation (MAT_GRAMA, MAT_GRAMA_PARQUE & MAT_LOTE_GRADIL)
     const dedupMeshes = (a, b) => Array.from(new Set([...(a || []), ...(b || [])]));
     const roadAsphalt = dedupMeshes(detectedRoadMeshes?.asphaltMeshes, asphaltMeshes);
     const roadSidewalk = dedupMeshes(detectedRoadMeshes?.sidewalkMeshes, sidewalkMeshes);
     const roadMedian = dedupMeshes(detectedRoadMeshes?.medianMeshes, medianMeshes);
     const roadPromenade = dedupMeshes(detectedRoadMeshes?.promenadeMeshes, promenadeMeshes);
     const roadRainGarden = dedupMeshes(detectedRoadMeshes?.rainGardenMeshes, rainGardenMeshes);
+    const roadLotFence = dedupMeshes(detectedRoadMeshes?.lotFenceMeshes, lotFenceMeshes);
+    const modelScaleNow = getActiveModelScale();
+
+    const grassResult = grassSystem.scatter({
+      grassMeshes, lotFenceMeshes: roadLotFence, terrainMeshes, asphaltMeshes: roadAsphalt,
+      sidewalkMeshes: [...roadSidewalk, ...roadPromenade], medianMeshes: roadMedian,
+      rainGardenMeshes: roadRainGarden, hydrology, waterBankData, parentGroup: modelRoot,
+      pathData, treeSoilData, siteBox: modelBox, sceneRoot: gltfScene, modelScale: modelScaleNow,
+      initialConfig: activeProjectConfig,
+    });
+    const { grassCount, tallClumpCount, flowerCount, fireflyCount = 0, flowerPatches } = grassResult;
+
+    // Pass 3.2: Procedural road embellishment (curbs, crosswalks, median grass, promenade edging & rain gardens)
     const roadSiteBox = effectiveWaterCutBox.clone();
     for (const rm of [...roadAsphalt, ...roadSidewalk, ...roadMedian, ...roadPromenade, ...roadRainGarden]) {
       roadSiteBox.expandByObject(rm);
     }
-    const modelScaleNow = getActiveModelScale();
     const autoRainGardenMat =
       roadPromenade.length > 0 ? materialSystem.createRainGardenMaterial(modelScaleNow, true) : null;
     const roadEmbellishStats = roadEmbellishmentSystem
@@ -390,6 +389,8 @@ export function createSemanticProcessor({
           medianMeshes: roadMedian,
           promenadeMeshes: roadPromenade,
           rainGardenMeshes: roadRainGarden,
+          lotFenceMeshes: roadLotFence,
+          terrainMeshes: [...terrainMeshes, ...grassMeshes],
           siteBox: roadSiteBox.isEmpty() ? modelBox : roadSiteBox,
           modelScale: modelScaleNow,
           parentGroup: modelRoot,
@@ -407,15 +408,9 @@ export function createSemanticProcessor({
           },
         })
       : {
-          curbEdgeCount: 0,
-          crossingCount: 0,
-          stripeCount: 0,
-          medianEdges: [],
-          promenadeEdgeCount: 0,
-          manualRainGardenEdges: [],
-          autoRainGardenIslands: 0,
-          autoRainGardenBedMeshes: [],
-          autoRainGardenBorderEdges: [],
+          curbEdgeCount: 0, crossingCount: 0, stripeCount: 0, medianEdges: [], promenadeEdgeCount: 0,
+          manualRainGardenEdges: [], autoRainGardenIslands: 0, autoRainGardenBedMeshes: [],
+          autoRainGardenBorderEdges: [], lotFenceCount: 0, lotFencePosts: 0, lotFencePickets: 0,
         };
     const medianGrassCount =
       roadMedian.length > 0
@@ -475,6 +470,14 @@ export function createSemanticProcessor({
       materialSystem,
       onRegisterCanopyObject,
     });
+    const proxyTreeStats = treeScatterSystem
+      ? treeScatterSystem.buildForModel({
+          markers: detectedTreeProxies || [],
+          parentGroup: modelRoot,
+          modelBox,
+          initialConfig: activeProjectConfig,
+        })
+      : { treeCount: 0 };
 
     const shorelineGroundMeshes = [...terrainMeshes, ...grassMeshes];
     const shoreCounts = hasWater
@@ -618,6 +621,11 @@ export function createSemanticProcessor({
           `MAT_COPA / MAT_COPA_FOLHOSA / COPA_: ${canopyEntries.length} copa(s) base ocultada(s) e substituída(s) por ${canopyClusterCount} aglomerados de folhosas instanciados.`
         );
       }
+      if (proxyTreeStats.treeCount > 0) {
+        console.info(
+          `MAT_ARVORE_PROXY / ARVORE_ (js/treeScatter.js): ${proxyTreeStats.treeCount} marcador(es) substituído(s) por 2 InstancedMesh (troncos + copas low-poly com vento).`
+        );
+      }
       if (hasWater) {
         console.info(
           `MAT_AGUA: cota Y = ${hydrology.waterMinY.toFixed(3)}..${waterY.toFixed(3)} | fluxo (${hydrology.flowDir.x.toFixed(2)}, ${hydrology.flowDir.y.toFixed(2)}) | ${waterBankData.bankSegments?.length || 0} segmentos de margem com feathering simétrico e filete de menisco.`
@@ -662,10 +670,11 @@ export function createSemanticProcessor({
         medianGrassCount > 0 ||
         roadEmbellishStats.promenadeEdgeCount > 0 ||
         manualRainGardenVegCount > 0 ||
-        autoRainGardenVegCount > 0
+        autoRainGardenVegCount > 0 ||
+        roadEmbellishStats.lotFenceCount > 0
       ) {
         console.info(
-          `Embelezamento viário (js/roadEmbellishment.js): ${roadEmbellishStats.curbEdgeCount} aresta(s) de meio-fio | ${roadEmbellishStats.crossingCount} travessia(s) (${roadEmbellishStats.stripeCount} faixas) | ${medianGrassCount} tufos em MAT_CANTEIRO | ${roadEmbellishStats.promenadeEdgeCount} aresta(s) de guia nivelada | ${roadEmbellishStats.autoRainGardenIslands} ilha(s) de jardim de chuva central (${autoRainGardenVegCount} veg. auto + ${manualRainGardenVegCount} veg. manual).`
+          `Embelezamento viário (js/roadEmbellishment.js): ${roadEmbellishStats.curbEdgeCount} aresta(s) de meio-fio | ${roadEmbellishStats.crossingCount} travessia(s) (${roadEmbellishStats.stripeCount} faixas) | ${medianGrassCount} tufos em MAT_CANTEIRO | ${roadEmbellishStats.promenadeEdgeCount} aresta(s) de guia nivelada | ${roadEmbellishStats.autoRainGardenIslands} ilha(s) de jardim de chuva central (${autoRainGardenVegCount} veg. auto + ${manualRainGardenVegCount} veg. manual) | ${roadEmbellishStats.lotFenceCount} lote(s) com gradil (${roadEmbellishStats.lotFencePosts} montantes, ${roadEmbellishStats.lotFencePickets} barras).`
         );
       }
       if (detectedNorthDeg !== null) {

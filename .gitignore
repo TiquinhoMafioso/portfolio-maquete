@@ -10,3 +10,9 @@ Thumbs.db
 # Mantidos versionados no repositório:
 # index.html, styles.css, app.js, js/, models.json, Projetos/, Audio/,
 # server.ps1, GEMINI.md, CHANGELOG.md e LISTA_MATERIAIS_SKETCHUP.txt
+
+*.obj
+*.blend
+*.blend1
+*.skp
+*.skb

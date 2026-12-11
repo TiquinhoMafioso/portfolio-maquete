@@ -1,5 +1,18 @@
 # Changelog
 
+## V21 — 2026-12-11
+- Criado `js/grassExclusion.js` e atualizado `js/grass.js` / `js/semanticProcessor.js` para garantir que `MAT_LOTE_GRADIL` receba exatamente o mesmo espalhamento 3D de grama/flores/vagalumes de `MAT_GRAMA` com densidade proporcional à área real em XZ (`computeUpwardSurfaceAreaXZ`), recuo de bordas contra calçadas, passeios, asfalto, canteiros e jardins de chuva, e exclusão automática de tufos e flores dentro da projeção 2D (XZ) das edificações (com suavização junto às paredes e proteção contra bases enterradas).
+
+## V20 — 2026-12-11
+- Criado `js/treeScatter.js` para detecção automática de marcadores `MAT_ARVORE_PROXY` e prefixo `ARVORE_` no `.glb` (com separação de malhas fundidas por componentes conectados), extração da base `(x, y_min, z)` e altura total, ocultação das malhas proxy e substituição por 2 `InstancedMesh` consolidadas (troncos `#5C4D42` + copas orgânicas low-poly `#6E9A58` com variação via `instanceColor`, rotação Y aleatória, `castShadow`/`receiveShadow` e vento via `attachWindShader`).
+- Integrado `treeScatterSystem` ao ciclo de vida em `js/projectLoader.js`, `js/semanticProcessor.js`, `js/sceneController.js` e `app.js`, com descarte completo em `onModelDisposed()`.
+- Adicionados os controles **Árvores dos marcadores** (`arvoresProxyAtivo`, padrão `true`) e **Escala das copas** (`escalaArvoresProxy`, `0,6–1,5`, padrão `1,0`) no painel `?dev=1` e persistência em `ProjectConfig` (`js/state.js`, `js/devPanel.js`, `js/devSync.js`, `index.html`, `LISTA_MATERIAIS_SKETCHUP.txt`).
+
+## V19 — 2026-12-11
+- Adicionado suporte a `MAT_LOTE_GRADIL` com superfície PBR triplanar e espalhamento de grama 100% contínuos com `MAT_GRAMA` (`js/materials.js`, `js/semanticProcessor.js`, `js/grass.js`).
+- Criado `js/lotFence.js` e adicionado offset 2D interno com limite de miter em `js/roadBoundary.js` integrados a `js/roadEmbellishment.js`: mureta baixa de concreto (`#D8D6CF`, `0,12×0,12 m`), longarinas horizontais consolidadas em aço grafite (`#2B2E33`, `metalness 0,65`, `roughness 0,45`), `InstancedMesh` de montantes (`2,0 m`) e barras verticais (`0,14 m`) conformados ao relevo via raycast vertical e abertura opcional de `3,2 m` na testada voltada à calçada/passeio mais próximo.
+- Adicionados os controles `gradilAtivo` (`true`), `recuoGradil` (`0,15–1,50 m`, padrão `0,40 m`), `alturaGradil` (`0,80–2,20 m`, padrão `1,20 m`) e `portaoGradil` (`true`) no painel `?dev=1` com atualização ao vivo e persistência em `ProjectConfig` (`js/state.js`, `js/devPanel.js`, `js/devSync.js`, `index.html`, `LISTA_MATERIAIS_SKETCHUP.txt`).
+
 ## V18 — 2026-12-11
 - Implementado filtro automático de cul-de-sacs em `js/roadCrosswalks.js` (extraindo utilitários de borda para `js/roadBoundary.js`): detecção de balões de retorno (`>= 4` segmentos com variação angular uniforme e ajuste circular Kåsa entre `5,0 m` e `18,0 m`), zona de exclusão de `18,0 m` a partir do centro do balão e validação de esquina verdadeira (ambos os segmentos adjacentes de `MAT_CALCADA` com `>= 4,0 m` cruzando boca de via válida).
 - Registrado `MAT_ASFALTO_LOCAL` (`js/roadTextures.js`, `js/materials.js`, `js/roadEmbellishment.js`) com o mesmo shader/textura PBR triplanar de `MAT_ASFALTO`, mas completamente ignorado por `js/roadCrosswalks.js`.

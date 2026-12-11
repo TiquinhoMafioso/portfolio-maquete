@@ -22,6 +22,9 @@ export function queryDevDom() {
     devCfgDensidadeFloresVal: document.getElementById('dev-cfg-densidade-flores-val'),
     devCfgDensidadeFolhas: document.getElementById('dev-cfg-densidade-folhas'),
     devCfgDensidadeFolhasVal: document.getElementById('dev-cfg-densidade-folhas-val'),
+    devCfgArvoresProxy: document.getElementById('dev-cfg-arvores-proxy'),
+    devCfgEscalaArvoresProxy: document.getElementById('dev-cfg-escala-arvores-proxy'),
+    devCfgEscalaArvoresProxyVal: document.getElementById('dev-cfg-escala-arvores-proxy-val'),
     devCfgPessoasParque: document.getElementById('dev-cfg-pessoas-parque'),
     devCfgQtdParque: document.getElementById('dev-cfg-qtd-parque'),
     devCfgQtdParqueVal: document.getElementById('dev-cfg-qtd-parque-val'),
@@ -57,6 +60,12 @@ export function queryDevDom() {
     devCfgJardimChuvaPasseio: document.getElementById('dev-cfg-jardim-chuva-passeio'),
     devCfgLarguraJardimPasseio: document.getElementById('dev-cfg-largura-jardim-passeio'),
     devCfgLarguraJardimPasseioVal: document.getElementById('dev-cfg-largura-jardim-passeio-val'),
+    devCfgGradilAtivo: document.getElementById('dev-cfg-gradil-ativo'),
+    devCfgPortaoGradil: document.getElementById('dev-cfg-portao-gradil'),
+    devCfgRecuoGradil: document.getElementById('dev-cfg-recuo-gradil'),
+    devCfgRecuoGradilVal: document.getElementById('dev-cfg-recuo-gradil-val'),
+    devCfgAlturaGradil: document.getElementById('dev-cfg-altura-gradil'),
+    devCfgAlturaGradilVal: document.getElementById('dev-cfg-altura-gradil-val'),
     devCfgLeito: document.getElementById('dev-cfg-leito'),
     devCfgAgua: document.getElementById('dev-cfg-agua'),
     devCfgFumaca: document.getElementById('dev-cfg-fumaca'),
@@ -233,6 +242,15 @@ export function syncDevConfigInputs(devDom, project, cfg) {
   if (devDom.devCfgDensidadeFolhasVal) {
     devDom.devCfgDensidadeFolhasVal.textContent = `${Math.round(cfg.densidadeFolhas * 100)}%`;
   }
+  if (devDom.devCfgArvoresProxy) {
+    devDom.devCfgArvoresProxy.checked = Boolean(cfg.arvoresProxyAtivo);
+  }
+  if (devDom.devCfgEscalaArvoresProxy) {
+    devDom.devCfgEscalaArvoresProxy.value = String(cfg.escalaArvoresProxy);
+  }
+  if (devDom.devCfgEscalaArvoresProxyVal) {
+    devDom.devCfgEscalaArvoresProxyVal.textContent = `${Number(cfg.escalaArvoresProxy).toFixed(2)}×`;
+  }
   if (devDom.devCfgPessoasParque) devDom.devCfgPessoasParque.checked = cfg.pessoasParque;
   if (devDom.devCfgQtdParque) devDom.devCfgQtdParque.value = String(cfg.quantidadeParque);
   if (devDom.devCfgQtdParqueVal) {
@@ -309,6 +327,16 @@ export function syncDevConfigInputs(devDom, project, cfg) {
   }
   if (devDom.devCfgLarguraJardimPasseioVal) {
     devDom.devCfgLarguraJardimPasseioVal.textContent = `${Math.round(Number(cfg.larguraJardimPasseio))}%`;
+  }
+  if (devDom.devCfgGradilAtivo) devDom.devCfgGradilAtivo.checked = Boolean(cfg.gradilAtivo);
+  if (devDom.devCfgPortaoGradil) devDom.devCfgPortaoGradil.checked = Boolean(cfg.portaoGradil);
+  if (devDom.devCfgRecuoGradil) devDom.devCfgRecuoGradil.value = String(cfg.recuoGradil);
+  if (devDom.devCfgRecuoGradilVal) {
+    devDom.devCfgRecuoGradilVal.textContent = `${Number(cfg.recuoGradil).toFixed(2)} m`;
+  }
+  if (devDom.devCfgAlturaGradil) devDom.devCfgAlturaGradil.value = String(cfg.alturaGradil);
+  if (devDom.devCfgAlturaGradilVal) {
+    devDom.devCfgAlturaGradilVal.textContent = `${Number(cfg.alturaGradil).toFixed(2)} m`;
   }
   if (devDom.devCfgLeito) devDom.devCfgLeito.checked = cfg.ecossistemaLeito;
   if (devDom.devCfgAgua) devDom.devCfgAgua.checked = cfg.aguaInterativa;

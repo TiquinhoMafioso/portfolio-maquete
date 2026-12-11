@@ -26,6 +26,7 @@ export function createSceneController({
   waterSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   solarSystem,
   audioEngine,
   cameraViewManager,
@@ -74,6 +75,10 @@ export function createSceneController({
   function syncRoadEmbellishment() {
     roadEmbellishmentSystem?.applyConfig(state.activeProjectConfig);
     syncGrassAndFlowersVisibility();
+  }
+
+  function syncTreeProxies() {
+    treeScatterSystem?.applyConfig(state.activeProjectConfig);
   }
 
   function applySoilCutMode() {
@@ -159,6 +164,7 @@ export function createSceneController({
       copasProcedurais: state.activeProjectConfig.copasProcedurais,
     });
     urbanLifeSystem.applyClayMode(state.isClayMode, solarSystem.getTrafficLightsFactor());
+    treeScatterSystem?.applyClayMode?.(state.isClayMode);
     refreshCloudsNow();
     activeDynamicState.butterflySystem?.update(
       0,
@@ -196,6 +202,7 @@ export function createSceneController({
       syncGrassAndFlowersVisibility();
       syncLeafDensity();
       roadEmbellishmentSystem?.applyConfig(cfg);
+      treeScatterSystem?.applyConfig(cfg);
       const qualityPreset = qualityController.getPreset();
       activeDynamicState.butterflySystem?.update(
         0,
@@ -328,6 +335,7 @@ export function createSceneController({
     syncGrassAndFlowersVisibility,
     syncLeafDensity,
     syncRoadEmbellishment,
+    syncTreeProxies,
     applySoilCutMode,
     toggleSoilCutMode,
     applyTrafficMode,

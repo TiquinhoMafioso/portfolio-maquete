@@ -12,13 +12,15 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/audio.js` | Ativo | Paisagem sonora espacial Web Audio (`AudioEngine`) e amostragem de âncoras 3D |
 | `js/clouds.js` | Ativo | Nuvens 3D volumétricas por raymarching (Beer-Lambert) e ciclo de vida |
 | `js/contours.js` | Ativo | Curvas de nível topográficas em escala real (`fwidth`) e injeção em materiais |
-| `js/grass.js` | Ativo | Grama instanciada (`MAT_GRAMA`/`MAT_GRAMA_PARQUE`), SSS solar, flores, vagalumes e achatamento |
+| `js/grass.js` | Ativo | Grama instanciada (`MAT_GRAMA`/`MAT_GRAMA_PARQUE`/`MAT_LOTE_GRADIL`), SSS solar, flores, vagalumes e achatamento |
+| `js/grassExclusion.js` | Ativo | Submódulo de `js/grass.js`: área real em XZ e exclusão 2D de projeção de edificações (tufos e flores) |
 | `js/lighting.js` | Ativo | Iluminação noturna (`MAT_LUZ_*`/`LUZ_`), clusterização 3D, halos ópticos, `PointLight`s e clareza de vidro |
 | `js/scaleFigures.js` | Ativo | Escalas humanas, tutores/cães, gatos, ciclistas e lazer em parque (croqui/nanquim, billboarding Y) |
 | `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
-| `js/roadEmbellishment.js` | Ativo | Embelezamento viário procedural: detecção `MAT_ASFALTO`/`ASFALTO_LOCAL`/`CALCADA`/`CANTEIRO`/`PASSEIO_URBANO`/`JARDIM_CHUVA` |
-| `js/roadBoundary.js` | Ativo | Submódulo viário: soldagem, extração de arestas de borda livre (sem box externo) e encadeamento em polilinhas/loops |
+| `js/roadEmbellishment.js` | Ativo | Embelezamento viário procedural: detecção `MAT_ASFALTO`/`ASFALTO_LOCAL`/`CALCADA`/`CANTEIRO`/`PASSEIO_URBANO`/`JARDIM_CHUVA`/`LOTE_GRADIL` |
+| `js/roadBoundary.js` | Ativo | Submódulo viário: soldagem, extração de bordas livres, encadeamento em loops e offset 2D interno com limite de miter |
 | `js/roadCrosswalks.js` | Ativo | Submódulo viário: detecção de balões cul-de-sac (raio 5–18 m, exclusão 18 m), esquinas verdadeiras (`>= 4 m`) e faixas |
+| `js/lotFence.js` | Ativo | Submódulo viário: gradil metálico 3D recuado em `MAT_LOTE_GRADIL` (mureta `#D8D6CF`, longarinas, montantes/barras e acesso `3,2 m`) |
 | `js/rainGardenPromenade.js` | Ativo | Submódulo viário: guia nivelada (`0,03×0,10 m`), contenção e jardim de chuva central automático em `MAT_PASSEIO_URBANO` |
 | `js/rainGardenVegetation.js` | Ativo | Submódulo de `js/grass.js`: vegetação densa de biorretenção (gramíneas altas, folhagens em roseta e pontos floridos) |
 | `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |
@@ -43,6 +45,7 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/shorelineGeometry.js` | Ativo | Geometrias procedurais ciliares (touceiras de juncos e taboas) |
 | `js/shorelineScatter.js` | Ativo | Espalhamento ciliar de seixos rasos/submersos, juncos e taboas nas margens de `MAT_AGUA` |
 | `js/canopyScatter.js` | Ativo | Instanciação procedural de copas folhosas (`MAT_COPA*`) e frondes pendentes de pinheiros (`MAT_COPA_PINHEIRO`) |
+| `js/treeScatter.js` | Ativo | Substituição de marcadores `MAT_ARVORE_PROXY`/`ARVORE_` por 2 `InstancedMesh` (troncos `#5C4D42` + copas `#6E9A58` com vento) |
 | `js/semanticProcessor.js` | Ativo | Pipeline semântico pós-enquadramento (`processSemanticModel`) e limpeza de estado dinâmico (`clearDynamicSceneState`) |
 | `js/sceneController.js` | Ativo | Aplicação de `ProjectConfig`, modos visuais (tráfego, curvas, corte de solo, som) e presets de qualidade |
 | `js/ui.js` | Ativo | Interface pública: lista lateral de projetos, Ficha Técnica, vistas, overlays, barra inferior e atalhos (`1–9`, `C`, `T`, `R`, `P`, `V`, `S`) |

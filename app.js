@@ -21,6 +21,7 @@ import { createLightingSystem } from './js/lighting.js';
 import { createQualityController } from './js/quality.js';
 import { createUrbanLifeSystem } from './js/urbanLife.js';
 import { createRoadEmbellishmentSystem } from './js/roadEmbellishment.js';
+import { createTreeScatterSystem } from './js/treeScatter.js';
 import { appState, setSceneContext } from './js/state.js';
 import { ENABLE_WHITE_MODEL, createMaterialSystem } from './js/materials.js';
 import { createArchitecturalMaterials } from './js/archMaterials.js';
@@ -364,6 +365,11 @@ const urbanLifeSystem = createUrbanLifeSystem({
 });
 
 const roadEmbellishmentSystem = createRoadEmbellishmentSystem();
+const treeScatterSystem = createTreeScatterSystem({
+  sharedAnimUniforms,
+  whiteTrunkMaterial: materialSystem.shared.whiteTrunkMaterial,
+  whiteMeadowMaterial: materialSystem.shared.whiteMeadowMaterial,
+});
 
 grassSystem.setQualityMultipliers({
   grassDensityMult: initialQualityPreset.grassDensityMult,
@@ -388,6 +394,7 @@ sceneController = createSceneController({
   waterSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   solarSystem,
   audioEngine,
   cameraViewManager,
@@ -415,6 +422,7 @@ const semanticProcessor = createSemanticProcessor({
   lightingSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   solarSystem,
   audioEngine,
   getModelBounds,
@@ -475,6 +483,7 @@ devPanel = createDevPanelController({
   syncGrassAndFlowersVisibility: () => sceneController.syncGrassAndFlowersVisibility(),
   syncLeafDensity: () => sceneController.syncLeafDensity(),
   syncRoadEmbellishment: () => sceneController.syncRoadEmbellishment(),
+  syncTreeProxies: () => sceneController.syncTreeProxies(),
   refreshCloudsNow: () => sceneController.refreshCloudsNow(),
   updateNightLights: (nightFactor) => sceneController.updateNightLights(nightFactor),
   applyContoursMode: () => sceneController.applyContoursMode(),
@@ -497,6 +506,7 @@ projectLoader = createProjectLoader({
   lightingSystem,
   urbanLifeSystem,
   roadEmbellishmentSystem,
+  treeScatterSystem,
   grassSystem,
   solarSystem,
   audioEngine,

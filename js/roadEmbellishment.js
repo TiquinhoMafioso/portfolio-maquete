@@ -21,10 +21,27 @@ import {
   buildAutoRainGardenGeometry,
 } from './rainGardenPromenade.js';
 
+import {
+  FENCE_SETBACK_MIN,
+  FENCE_SETBACK_MAX,
+  DEFAULT_FENCE_SETBACK,
+  FENCE_HEIGHT_MIN,
+  FENCE_HEIGHT_MAX,
+  DEFAULT_FENCE_HEIGHT,
+  buildLotFenceGroup,
+  disposeLotFenceGroup,
+} from './lotFence.js';
+
 export {
   RAIN_GARDEN_WIDTH_PCT_MIN,
   RAIN_GARDEN_WIDTH_PCT_MAX,
   DEFAULT_RAIN_GARDEN_WIDTH_PCT,
+  FENCE_SETBACK_MIN,
+  FENCE_SETBACK_MAX,
+  DEFAULT_FENCE_SETBACK,
+  FENCE_HEIGHT_MIN,
+  FENCE_HEIGHT_MAX,
+  DEFAULT_FENCE_HEIGHT,
 };
 
 export const CURB_HEIGHT_MIN = 0.08;
@@ -40,6 +57,10 @@ export const DEFAULT_ROAD_EMBELLISHMENT_CONFIG = Object.freeze({
   canteiroVivo: true,
   jardimChuvaPasseio: true,
   larguraJardimPasseio: DEFAULT_RAIN_GARDEN_WIDTH_PCT,
+  gradilAtivo: true,
+  recuoGradil: DEFAULT_FENCE_SETBACK,
+  alturaGradil: DEFAULT_FENCE_HEIGHT,
+  portaoGradil: true,
 });
 
 export function normalizeRoadEmbellishmentConfig(raw) {
@@ -52,6 +73,14 @@ export function normalizeRoadEmbellishmentConfig(raw) {
   const larguraJardimPasseio = Number.isFinite(parsedRgW)
     ? THREE.MathUtils.clamp(Math.round(parsedRgW), RAIN_GARDEN_WIDTH_PCT_MIN, RAIN_GARDEN_WIDTH_PCT_MAX)
     : DEFAULT_RAIN_GARDEN_WIDTH_PCT;
+  const parsedSetback = Number(src.recuoGradil);
+  const recuoGradil = Number.isFinite(parsedSetback)
+    ? THREE.MathUtils.clamp(Math.round(parsedSetback * 100) / 100, FENCE_SETBACK_MIN, FENCE_SETBACK_MAX)
+    : DEFAULT_FENCE_SETBACK;
+  const parsedFenceH = Number(src.alturaGradil);
+  const alturaGradil = Number.isFinite(parsedFenceH)
+    ? THREE.MathUtils.clamp(Math.round(parsedFenceH * 100) / 100, FENCE_HEIGHT_MIN, FENCE_HEIGHT_MAX)
+    : DEFAULT_FENCE_HEIGHT;
   return {
     meioFioAtivo: src.meioFioAtivo !== undefined ? Boolean(src.meioFioAtivo) : true,
     alturaMeioFio,
@@ -60,6 +89,10 @@ export function normalizeRoadEmbellishmentConfig(raw) {
     canteiroVivo: src.canteiroVivo !== undefined ? Boolean(src.canteiroVivo) : true,
     jardimChuvaPasseio: src.jardimChuvaPasseio !== undefined ? Boolean(src.jardimChuvaPasseio) : true,
     larguraJardimPasseio,
+    gradilAtivo: src.gradilAtivo !== undefined ? Boolean(src.gradilAtivo) : true,
+    recuoGradil,
+    alturaGradil,
+    portaoGradil: src.portaoGradil !== undefined ? Boolean(src.portaoGradil) : true,
   };
 }
 
@@ -84,7 +117,10 @@ export function collectRoadMeshes(root) {
   const medianMeshes = [];
   const promenadeMeshes = [];
   const rainGardenMeshes = [];
-  if (!root) return { asphaltMeshes, sidewalkMeshes, medianMeshes, promenadeMeshes, rainGardenMeshes };
+  const lotFenceMeshes = [];
+  if (!root) {
+    return { asphaltMeshes, sidewalkMeshes, medianMeshes, promenadeMeshes, rainGardenMeshes, lotFenceMeshes };
+  }
 
   root.traverse((node) => {
     if (!node.isMesh || !node.visible) return;
@@ -102,6 +138,8 @@ export function collectRoadMeshes(root) {
       promenadeMeshes.push(node);
     } else if (semantic === 'MAT_JARDIM_CHUVA' || names.some((n) => matchesTagCI(n, 'MAT_JARDIM_CHUVA'))) {
       rainGardenMeshes.push(node);
+    } else if (semantic === 'MAT_LOTE_GRADIL' || names.some((n) => matchesTagCI(n, 'MAT_LOTE_GRADIL'))) {
+      lotFenceMeshes.push(node);
     } else if (semantic === 'MAT_CALCADA' || names.some((n) => matchesTagCI(n, 'MAT_CALCADA'))) {
       sidewalkMeshes.push(node);
     } else if (semantic === 'MAT_CANTEIRO' || names.some((n) => matchesTagCI(n, 'MAT_CANTEIRO'))) {
@@ -109,7 +147,7 @@ export function collectRoadMeshes(root) {
     }
   });
 
-  return { asphaltMeshes, sidewalkMeshes, medianMeshes, promenadeMeshes, rainGardenMeshes };
+  return { asphaltMeshes, sidewalkMeshes, medianMeshes, promenadeMeshes, rainGardenMeshes, lotFenceMeshes };
 }
 
 // ============================================================================
@@ -332,12 +370,17 @@ export function createRoadEmbellishmentSystem() {
   let autoRainGardenBedMesh = null;
   let autoRainGardenBorderMesh = null;
   let autoRainGardenSharedMat = null;
+  let lotFenceGroup = null;
   let currentCurbHeightM = DEFAULT_CURB_HEIGHT;
   let currentRainGardenWidthPct = DEFAULT_RAIN_GARDEN_WIDTH_PCT;
   let currentIgnoreCulDeSac = true;
+  let currentFenceSetback = DEFAULT_FENCE_SETBACK;
+  let currentFenceHeight = DEFAULT_FENCE_HEIGHT;
+  let currentFenceGate = true;
 
-  // Cached context for instant real-time rebuild when larguraJardimPasseio or ignorarCulDeSac changes
+  // Cached context for instant real-time rebuild on DEV slider/toggle changes
   let cachedCrosswalkInputs = null;
+  let cachedLotFenceInputs = null;
   let cachedPromenadeField = null;
   let cachedPromenadeMeshes = [];
   let cachedParentGroup = null;
@@ -369,12 +412,15 @@ export function createRoadEmbellishmentSystem() {
     disposeMesh(promenadeBorderMesh);
     disposeMesh(manualRainGardenBorderMesh);
     disposeAutoRainGarden();
+    disposeLotFenceGroup(lotFenceGroup);
     curbMesh = null;
     crosswalkMesh = null;
     promenadeBorderMesh = null;
     manualRainGardenBorderMesh = null;
     autoRainGardenSharedMat = null;
+    lotFenceGroup = null;
     cachedCrosswalkInputs = null;
+    cachedLotFenceInputs = null;
     cachedPromenadeField = null;
     cachedPromenadeMeshes = [];
     cachedParentGroup = null;
@@ -382,6 +428,32 @@ export function createRoadEmbellishmentSystem() {
     currentCurbHeightM = DEFAULT_CURB_HEIGHT;
     currentRainGardenWidthPct = DEFAULT_RAIN_GARDEN_WIDTH_PCT;
     currentIgnoreCulDeSac = true;
+    currentFenceSetback = DEFAULT_FENCE_SETBACK;
+    currentFenceHeight = DEFAULT_FENCE_HEIGHT;
+    currentFenceGate = true;
+  }
+
+  function rebuildLotFences(cfg) {
+    disposeLotFenceGroup(lotFenceGroup);
+    lotFenceGroup = null;
+    currentFenceSetback = cfg.recuoGradil;
+    currentFenceHeight = cfg.alturaGradil;
+    currentFenceGate = cfg.portaoGradil;
+    if (!cachedLotFenceInputs || !cachedParentGroup) {
+      return { lotCount: 0, postCount: 0, picketCount: 0 };
+    }
+    const built = buildLotFenceGroup({
+      ...cachedLotFenceInputs,
+      recuoGradil: cfg.recuoGradil,
+      alturaGradil: cfg.alturaGradil,
+      portaoGradil: cfg.portaoGradil,
+    });
+    lotFenceGroup = built.group;
+    if (lotFenceGroup) {
+      lotFenceGroup.visible = cfg.gradilAtivo;
+      cachedParentGroup.add(lotFenceGroup);
+    }
+    return { lotCount: built.lotCount, postCount: built.postCount, picketCount: built.picketCount };
   }
 
   function rebuildCrosswalks(cfg) {
@@ -441,6 +513,8 @@ export function createRoadEmbellishmentSystem() {
     medianMeshes = [],
     promenadeMeshes = [],
     rainGardenMeshes = [],
+    lotFenceMeshes = [],
+    terrainMeshes = [],
     siteBox = null,
     modelScale = 1.0,
     parentGroup,
@@ -451,15 +525,9 @@ export function createRoadEmbellishmentSystem() {
     onModelDisposed();
     if (!parentGroup) {
       return {
-        curbEdgeCount: 0,
-        crossingCount: 0,
-        stripeCount: 0,
-        medianEdges: [],
-        promenadeEdgeCount: 0,
-        manualRainGardenEdges: [],
-        autoRainGardenIslands: 0,
-        autoRainGardenBedMeshes: [],
-        autoRainGardenBorderEdges: [],
+        curbEdgeCount: 0, crossingCount: 0, stripeCount: 0, medianEdges: [], promenadeEdgeCount: 0,
+        manualRainGardenEdges: [], autoRainGardenIslands: 0, autoRainGardenBedMeshes: [],
+        autoRainGardenBorderEdges: [], lotFenceCount: 0, lotFencePosts: 0, lotFencePickets: 0,
       };
     }
 
@@ -525,6 +593,23 @@ export function createRoadEmbellishmentSystem() {
         : null;
     const autoStats = rebuildAutoRainGarden(cfg, false);
 
+    // 5. Inset procedural 3D metallic perimeter fences on MAT_LOTE_GRADIL lots
+    let lotFenceStats = { lotCount: 0, postCount: 0, picketCount: 0 };
+    if (lotFenceMeshes.length > 0) {
+      const lotEdges = extractFreeBoundaryEdges(lotFenceMeshes, siteBox, modelScale);
+      const lotChains = chainBoundaryEdges(lotEdges);
+      if (lotChains.length > 0) {
+        cachedLotFenceInputs = {
+          lotChains,
+          lotFenceMeshes,
+          terrainMeshes,
+          frontageEdges: [...sidewalkEdges, ...promenadeEdges],
+          modelScale,
+        };
+        lotFenceStats = rebuildLotFences(cfg);
+      }
+    }
+
     return {
       curbEdgeCount: allCurbEdges.length,
       crossingCount: crosswalkMesh?.userData?.crossingCount || 0,
@@ -535,6 +620,9 @@ export function createRoadEmbellishmentSystem() {
       autoRainGardenIslands: autoStats.islandCount,
       autoRainGardenBedMeshes: autoStats.bedMeshes,
       autoRainGardenBorderEdges: autoStats.borderEdges,
+      lotFenceCount: lotFenceStats.lotCount,
+      lotFencePosts: lotFenceStats.postCount,
+      lotFencePickets: lotFenceStats.picketCount,
     };
   }
 
@@ -562,6 +650,19 @@ export function createRoadEmbellishmentSystem() {
       currentRainGardenWidthPct = cfg.larguraJardimPasseio;
       if (autoRainGardenBedMesh) autoRainGardenBedMesh.visible = cfg.jardimChuvaPasseio;
       if (autoRainGardenBorderMesh) autoRainGardenBorderMesh.visible = cfg.jardimChuvaPasseio;
+    }
+
+    const fenceGeomChanged =
+      Math.abs(cfg.recuoGradil - currentFenceSetback) > 1e-4 ||
+      Math.abs(cfg.alturaGradil - currentFenceHeight) > 1e-4 ||
+      cfg.portaoGradil !== currentFenceGate;
+    if (cachedLotFenceInputs && fenceGeomChanged) {
+      rebuildLotFences(cfg);
+    } else {
+      currentFenceSetback = cfg.recuoGradil;
+      currentFenceHeight = cfg.alturaGradil;
+      currentFenceGate = cfg.portaoGradil;
+      if (lotFenceGroup) lotFenceGroup.visible = cfg.gradilAtivo;
     }
   }
 

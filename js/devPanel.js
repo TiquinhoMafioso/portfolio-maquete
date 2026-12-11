@@ -10,10 +10,15 @@ import { LIGHTING_INTENSITY_MAX, LIGHTING_INTENSITY_MIN } from './lighting.js';
 import {
   CURB_HEIGHT_MAX,
   CURB_HEIGHT_MIN,
+  FENCE_HEIGHT_MAX,
+  FENCE_HEIGHT_MIN,
+  FENCE_SETBACK_MAX,
+  FENCE_SETBACK_MIN,
   RAIN_GARDEN_WIDTH_PCT_MAX,
   RAIN_GARDEN_WIDTH_PCT_MIN,
 } from './roadEmbellishment.js';
 import { LEAF_DENSITY_MAX, LEAF_DENSITY_MIN } from './vegetationShaders.js';
+import { TREE_PROXY_SCALE_MAX, TREE_PROXY_SCALE_MIN } from './treeScatter.js';
 import { CLIMA_TO_WEATHER_INDEX } from './solar.js';
 import {
   queryDevDom,
@@ -61,6 +66,7 @@ export function createDevPanelController({
   syncGrassAndFlowersVisibility,
   syncLeafDensity,
   syncRoadEmbellishment,
+  syncTreeProxies,
   refreshCloudsNow,
   updateNightLights,
   applyContoursMode,
@@ -178,6 +184,9 @@ export function createDevPanelController({
     bindDevToggle(devDom.devCfgIgnorarCulDeSac, 'ignorarCulDeSac');
     bindDevToggle(devDom.devCfgCanteiroVivo, 'canteiroVivo');
     bindDevToggle(devDom.devCfgJardimChuvaPasseio, 'jardimChuvaPasseio');
+    bindDevToggle(devDom.devCfgGradilAtivo, 'gradilAtivo');
+    bindDevToggle(devDom.devCfgPortaoGradil, 'portaoGradil');
+    bindDevToggle(devDom.devCfgArvoresProxy, 'arvoresProxyAtivo');
 
     // Curb height slider (Urbanismo / Entorno)
     listen(devDom.devCfgAlturaMeioFio, 'input', (event) => {
@@ -207,6 +216,29 @@ export function createDevPanelController({
       );
       if (devDom.devCfgLarguraJardimPasseioVal) {
         devDom.devCfgLarguraJardimPasseioVal.textContent = `${cfg.larguraJardimPasseio}%`;
+      }
+      syncRoadEmbellishment?.();
+    });
+
+    // Inset metallic lot fence setback & height sliders (MAT_LOTE_GRADIL)
+    listen(devDom.devCfgRecuoGradil, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.recuoGradil = THREE.MathUtils.clamp(Math.round(val * 100) / 100, FENCE_SETBACK_MIN, FENCE_SETBACK_MAX);
+      if (devDom.devCfgRecuoGradilVal) {
+        devDom.devCfgRecuoGradilVal.textContent = `${cfg.recuoGradil.toFixed(2)} m`;
+      }
+      syncRoadEmbellishment?.();
+    });
+
+    listen(devDom.devCfgAlturaGradil, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.alturaGradil = THREE.MathUtils.clamp(Math.round(val * 100) / 100, FENCE_HEIGHT_MIN, FENCE_HEIGHT_MAX);
+      if (devDom.devCfgAlturaGradilVal) {
+        devDom.devCfgAlturaGradilVal.textContent = `${cfg.alturaGradil.toFixed(2)} m`;
       }
       syncRoadEmbellishment?.();
     });
@@ -266,6 +298,21 @@ export function createDevPanelController({
         devDom.devCfgDensidadeFolhasVal.textContent = `${Math.round(cfg.densidadeFolhas * 100)}%`;
       }
       syncLeafDensity?.();
+    });
+
+    listen(devDom.devCfgEscalaArvoresProxy, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.escalaArvoresProxy = THREE.MathUtils.clamp(
+        Math.round(val * 20) / 20,
+        TREE_PROXY_SCALE_MIN,
+        TREE_PROXY_SCALE_MAX
+      );
+      if (devDom.devCfgEscalaArvoresProxyVal) {
+        devDom.devCfgEscalaArvoresProxyVal.textContent = `${cfg.escalaArvoresProxy.toFixed(2)}×`;
+      }
+      syncTreeProxies?.();
     });
 
     listen(devDom.devCfgPessoasParque, 'change', (event) => {

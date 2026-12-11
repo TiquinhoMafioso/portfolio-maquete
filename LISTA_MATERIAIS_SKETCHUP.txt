@@ -129,6 +129,35 @@ Observação sobre nomenclatura no SketchUp:
   * Modo Maquete Branca (dormente): comportamento idêntico a MAT_GRAMA, com as
     escalas de lazer recebendo tintura neutra #d8d5ce.
 
+[Material semântico] MAT_LOTE_GRADIL
+- Nome exato: MAT_LOTE_GRADIL (módulos js/materials.js + js/grass.js + js/roadBoundary.js + js/lotFence.js + js/roadEmbellishment.js)
+- Onde aplicar no SketchUp: Superfícies gramadas de lotes urbanos selecionados
+  onde se deseja gerar automaticamente um gradil metálico perimetral recuado
+  para dentro do terreno.
+- Efeito gerado no Three.js:
+  * Superfície e vegetação 100% contínuas com MAT_GRAMA: aplica exatamente o
+    mesmo shader PBR triplanar (createSeamlessGroundMaterial), a mesma paleta
+    de gramado, o mesmo espalhamento procedural de grama/flores/vagalumes em
+    js/grass.js e as mesmas Curvas de Nível — garantindo emenda invisível com
+    os lotes vizinhos pintados com MAT_GRAMA.
+  * Gradil metálico 3D procedural recuado: extrai os loops de borda livre do
+    lote, aplica offset 2D interno em XZ pela distância recuoGradil (padrão
+    0,40 m, limite de miter/chanfro contra pontas esticadas em cantos agudos),
+    projeta os vértices sobre o relevo via raycast vertical e constrói:
+    - Guia/mureta baixa de base consolidada em concreto claro (#D8D6CF, 0,12 m
+      de altura × 0,12 m de largura).
+    - Longarinas horizontais superior e inferior consolidadas em BufferGeometry
+      única de aço grafite fosco (#2B2E33, metalness 0,65, roughness 0,45).
+    - InstancedMesh de montantes principais a cada 2,0 m (e cantos/ombreiras) e
+      hastes verticais finas a cada 0,14 m, com altura configurável
+      alturaGradil (0,80–2,20 m, padrão 1,20 m).
+  * Abertura de acesso opcional (portaoGradil, padrão true): abre um vão livre
+    de 3,2 m centralizado na testada voltada para a calçada (MAT_CALCADA) ou
+    passeio urbano (MAT_PASSEIO_URBANO) mais próximo.
+  * Controles em tempo real na seção Urbanismo / Entorno do ?dev=1 (salvos em
+    projeto.json / models.json): gradilAtivo, recuoGradil (0,15–1,50 m),
+    alturaGradil (0,80–2,20 m) e portaoGradil.
+
 [Material semântico] MAT_TERRENO
 - Nome exato: MAT_TERRENO
 - Onde aplicar no SketchUp: Malha do relevo/solo base do terreno, encostas,
@@ -304,6 +333,31 @@ Observação sobre nomenclatura no SketchUp:
     no vento (Calmo / Brisa / Vento).
   * Modo Maquete Branca: aplica whiteFoliageMaterial em degradê arquitetônico
     neutro (#e4e1d9 a #f2efe9), preservando a silhueta frondosa arredondada.
+
+[Material semântico / Prefixo] MAT_ARVORE_PROXY / ARVORE_
+- Nome exato / prefixo: Material MAT_ARVORE_PROXY ou Grupo/Componente/Objeto com
+  prefixo ARVORE_ (case-insensitive, módulo ES nativo js/treeScatter.js).
+- Onde aplicar no SketchUp: Marcadores simples (cilindros, cones, caixas ou
+  componentes leves) usados para posicionar dezenas/centenas de árvores urbanas
+  ou paisagísticas sem pesar o arquivo .glb.
+- Efeito gerado no Three.js:
+  * Detectado automaticamente ao carregar o .glb em js/projectLoader.js
+    (suportando tanto componentes individuais quanto malhas fundidas com o
+    mesmo material MAT_ARVORE_PROXY via separação de componentes conectados),
+    calculando centro da base (x, y_min, z) e altura total (y_max - y_min) a
+    partir do Box3 mundial e ocultando a malha proxy original.
+  * Substitui todos os marcadores por apenas 2 THREE.InstancedMesh consolidadas
+    (1 draw call para troncos orgânicos ramificados #5C4D42 + 1 draw call para
+    copas orgânicas low-poly multilobuladas em verde-sálvia/oliva #6E9A58 com
+    variação sutil de tonalidade por instância via instanceColor), escalonadas
+    proporcionalmente à altura do marcador original e com rotação Y aleatória.
+  * Integrado à animação suave de vento (attachWindShader modo 'canopy' em
+    js/vegetationShaders.js), com castShadow = true, receiveShadow = true e
+    limpeza integral em onModelDisposed() na troca de projeto.
+  * Controles em tempo real no painel ?dev=1 (salvos em projeto.json /
+    models.json): toggle "Árvores dos marcadores" (arvoresProxyAtivo, padrão
+    true) e slider "Escala das copas" (escalaArvoresProxy, 0,6 a 1,5, padrão
+    1,0).
 
 [Material semântico] MAT_TRONCO
 - Nome exato: MAT_TRONCO

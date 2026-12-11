@@ -225,3 +225,145 @@ export function chainBoundaryEdges(edges) {
 
   return chains;
 }
+
+/**
+ * Offsets a boundary chain (closed polygon loop or open polyline) inward in the XZ plane
+ * by `offsetWorld` units, using miter clamping (and bevel protection on sharp acute angles)
+ * to prevent stretched spikes on acute or curved corners.
+ */
+export function offsetChainInwardXZ(
+  chain,
+  offsetWorld,
+  { maxMiter = 1.75, minSegLen = 1e-4, minAreaWorld = 0.05 } = {}
+) {
+  if (!chain || !Array.isArray(chain.points) || chain.points.length < 2) return null;
+  const { points, segInwards, isClosed } = chain;
+  const n = points.length;
+  const segCount = isClosed ? n : n - 1;
+  if (segCount < 1 || !segInwards || segInwards.length < segCount) return null;
+
+  const dist = Math.max(0, Number(offsetWorld) || 0);
+  if (dist < 1e-5) {
+    return {
+      points: points.map((p) => ({ x: p.x, y: p.y, z: p.z })),
+      isClosed,
+    };
+  }
+
+  const rawOffset = [];
+  for (let i = 0; i < n; i += 1) {
+    const pt = points[i];
+    const prevSeg = i > 0 ? i - 1 : isClosed ? segCount - 1 : 0;
+    const nextSeg = i < segCount ? i : segCount - 1;
+    const in0 = segInwards[prevSeg];
+    const in1 = segInwards[nextSeg];
+
+    let bx = in0.x + in1.x;
+    let bz = in0.z + in1.z;
+    const bLen = Math.hypot(bx, bz);
+
+    if (bLen > 1e-4) {
+      bx /= bLen;
+      bz /= bLen;
+      const cosHalf = bx * in0.x + bz * in0.z;
+      if (cosHalf < 0.45 && (isClosed || (i > 0 && i < n - 1))) {
+        // Sharp acute corner: emit a compact clamped miter/bevel pair to avoid stretched needles
+        const clampedMiter = Math.min(maxMiter, 1.0 / Math.max(cosHalf, 0.35));
+        const pMidX = pt.x + bx * dist * clampedMiter;
+        const pMidZ = pt.z + bz * dist * clampedMiter;
+        const p0x = pt.x + in0.x * dist;
+        const p0z = pt.z + in0.z * dist;
+        const p1x = pt.x + in1.x * dist;
+        const p1z = pt.z + in1.z * dist;
+        rawOffset.push({
+          x: p0x * 0.45 + pMidX * 0.55,
+          y: pt.y,
+          z: p0z * 0.45 + pMidZ * 0.55,
+          origIdx: i,
+        });
+        rawOffset.push({
+          x: p1x * 0.45 + pMidX * 0.55,
+          y: pt.y,
+          z: p1z * 0.45 + pMidZ * 0.55,
+          origIdx: i,
+        });
+      } else {
+        const miterScale = Math.min(maxMiter, 1.0 / Math.max(cosHalf, 0.35));
+        rawOffset.push({
+          x: pt.x + bx * dist * miterScale,
+          y: pt.y,
+          z: pt.z + bz * dist * miterScale,
+          origIdx: i,
+        });
+      }
+    } else {
+      rawOffset.push({
+        x: pt.x + in0.x * dist,
+        y: pt.y,
+        z: pt.z + in0.z * dist,
+        origIdx: i,
+      });
+    }
+  }
+
+  // Collapse any inverted edges caused when two adjacent corners collide at large setback
+  const cleaned = [];
+  const total = rawOffset.length;
+  for (let i = 0; i < total; i += 1) {
+    const curr = rawOffset[i];
+    const prev = cleaned.length > 0 ? cleaned[cleaned.length - 1] : null;
+    if (prev && Math.hypot(curr.x - prev.x, curr.z - prev.z) < minSegLen) continue;
+    cleaned.push({ x: curr.x, y: curr.y, z: curr.z, origIdx: curr.origIdx });
+  }
+  if (isClosed && cleaned.length >= 2) {
+    const first = cleaned[0];
+    const last = cleaned[cleaned.length - 1];
+    if (Math.hypot(first.x - last.x, first.z - last.z) < minSegLen) cleaned.pop();
+  }
+
+  // Remove reversed segments (dot with original edge tangent <= 0)
+  let guardIter = 0;
+  while (cleaned.length >= (isClosed ? 3 : 2) && guardIter < 8) {
+    guardIter += 1;
+    let collapsedAny = false;
+    const count = isClosed ? cleaned.length : cleaned.length - 1;
+    for (let s = 0; s < count; s += 1) {
+      const a = cleaned[s];
+      const b = cleaned[(s + 1) % cleaned.length];
+      if (a.origIdx === b.origIdx) continue;
+      const oa = points[a.origIdx];
+      const ob = points[b.origIdx];
+      const odx = ob.x - oa.x;
+      const odz = ob.z - oa.z;
+      const ndx = b.x - a.x;
+      const ndz = b.z - a.z;
+      if (odx * ndx + odz * ndz < -1e-6) {
+        a.x = (a.x + b.x) * 0.5;
+        a.y = (a.y + b.y) * 0.5;
+        a.z = (a.z + b.z) * 0.5;
+        cleaned.splice((s + 1) % cleaned.length, 1);
+        collapsedAny = true;
+        break;
+      }
+    }
+    if (!collapsedAny) break;
+  }
+
+  if (isClosed) {
+    if (cleaned.length < 3) return null;
+    let area2 = 0;
+    for (let i = 0; i < cleaned.length; i += 1) {
+      const a = cleaned[i];
+      const b = cleaned[(i + 1) % cleaned.length];
+      area2 += a.x * b.z - b.x * a.z;
+    }
+    if (Math.abs(area2) * 0.5 < minAreaWorld) return null;
+  } else if (cleaned.length < 2) {
+    return null;
+  }
+
+  return {
+    points: cleaned.map((p) => ({ x: p.x, y: p.y, z: p.z })),
+    isClosed,
+  };
+}
