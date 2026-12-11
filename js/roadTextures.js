@@ -13,6 +13,7 @@ export const SIDEWALK_SLAB_SIZE_M = 1.2;
 export const SIDEWALK_SLABS_PER_TILE = 2;
 export const SIDEWALK_TILE_SIZE_M = SIDEWALK_SLAB_SIZE_M * SIDEWALK_SLABS_PER_TILE; // 2.40 m
 export const ASPHALT_TILE_SIZE_M = 2.2;
+export const LOCAL_ASPHALT_TAG = 'MAT_ASFALTO_LOCAL';
 export const MEDIAN_SOIL_TILE_SIZE_M = 1.6;
 export const URBAN_PROMENADE_TILE_SIZE_M = 1.6; // 16x16 células de 10 cm -> tijolos 20 cm x 10 cm em espinha-de-peixe
 export const RAIN_GARDEN_TILE_SIZE_M = 1.4;
@@ -90,7 +91,7 @@ function strokeWrappedPolyline(ctx, size, pts) {
 }
 
 /**
- * MAT_ASFALTO — 1024x1024 seamless dark mineral asphalt (#34363A),
+ * MAT_ASFALTO / MAT_ASFALTO_LOCAL — 1024x1024 seamless dark mineral asphalt (#34363A),
  * roughnessMap ~0.88 and subtle asphaltic aggregate bumpMap.
  */
 export function createAsphaltTextures(registerSharedTexture = (t) => t) {

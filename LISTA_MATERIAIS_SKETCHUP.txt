@@ -435,6 +435,18 @@ Observação sobre nomenclatura no SketchUp:
   * Modo Maquete Branca: substituído por whiteAsphaltMaterial (tom neutro
     arquitetônico #d8d5cd, roughness 0.91).
 
+[Material semântico] MAT_ASFALTO_LOCAL
+- Nome exato: MAT_ASFALTO_LOCAL (módulos js/roadTextures.js + js/materials.js + js/roadCrosswalks.js)
+- Onde aplicar no SketchUp: Vias locais sem saída, cul-de-sacs, balões de
+  retorno, acessos internos de condomínio ou trechos de asfalto onde não se
+  deseja geração automática de faixas de pedestres.
+- Efeito gerado no Three.js:
+  * Utiliza exatamente o mesmo shader e texturas PBR triplanares de
+    MAT_ASFALTO (#34363A, roughness ~0,88, agregado asfáltico, tráfego e curvas
+    de nível), porém marcado como via local sem travessia (isLocalAsphalt).
+  * js/roadCrosswalks.js ignora completamente qualquer face pintada com
+    MAT_ASFALTO_LOCAL ao projetar faixas de pedestres automáticas.
+
 [Material semântico] MAT_CALCADA
 - Nome exato: MAT_CALCADA
 - Onde aplicar no SketchUp: Calçadas, passeios públicos, meios-fios planos e
@@ -476,13 +488,16 @@ Observação sobre nomenclatura no SketchUp:
       MAT_CALCADA / MAT_CAMINHO (até 8 gatos em calçadas ou 4 em caminhos).
   * Modo Maquete Branca (dormente): calçada assume whiteSidewalkMaterial
     (#e8e5dd, roughness 0.90) e figuras croqui assumem tintura neutra #d8d5ce.
-  * Embelezamento viário procedural (js/roadEmbellishment.js): extrai arestas de
-    borda livre (excluindo bordas externas da base da maquete) para gerar
-    meio-fio consolidado em concreto claro (#E2E0D8, roughness 0.86, largura
-    0,15 m e altura configurável alturaMeioFio 0,08–0,25 m) e detecta esquinas
-    (55°–125° adjacentes a MAT_ASFALTO, recuo 1,6 m) para projetar faixas de
-    pedestres termoplásticas (#F2F2EE, roughness 0.85, 0,40 m × 3,0 m, +0,015 m
-    sobre o asfalto) via InstancedMesh.
+  * Embelezamento viário procedural (js/roadEmbellishment.js + js/roadCrosswalks.js):
+    extrai arestas de borda livre (excluindo bordas externas da base da maquete)
+    para gerar meio-fio consolidado em concreto claro (#E2E0D8, roughness 0.86,
+    largura 0,15 m e altura configurável alturaMeioFio 0,08–0,25 m) e detecta
+    esquinas verdadeiras (55°–125° com ambos os segmentos adjacentes >= 4,0 m,
+    cruzando boca de via válida em MAT_ASFALTO, ignorando MAT_ASFALTO_LOCAL e
+    zonas de exclusão de 18,0 m em torno de balões de retorno de cul-de-sacs
+    com raio ajustado de 5–18 m via toggle ignorarCulDeSac no ?dev=1) para
+    projetar faixas de pedestres termoplásticas (#F2F2EE, roughness 0.85,
+    0,40 m × 3,0 m, +0,015 m sobre o asfalto) via InstancedMesh.
 
 [Material semântico] MAT_CANTEIRO
 - Nome exato: MAT_CANTEIRO (módulos js/roadTextures.js + js/roadEmbellishment.js + js/grass.js)

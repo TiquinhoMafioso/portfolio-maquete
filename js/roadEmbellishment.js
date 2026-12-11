@@ -6,11 +6,8 @@
 // ============================================================================
 
 import * as THREE from 'three';
-import {
-  createCrosswalksInstancedMesh,
-  extractFreeBoundaryEdges,
-  chainBoundaryEdges,
-} from './roadCrosswalks.js';
+import { extractFreeBoundaryEdges, chainBoundaryEdges } from './roadBoundary.js';
+import { createCrosswalksInstancedMesh } from './roadCrosswalks.js';
 import {
   PROMENADE_CURB_WIDTH_M,
   PROMENADE_CURB_HEIGHT_M,
@@ -39,6 +36,7 @@ export const DEFAULT_ROAD_EMBELLISHMENT_CONFIG = Object.freeze({
   meioFioAtivo: true,
   alturaMeioFio: DEFAULT_CURB_HEIGHT,
   faixasPedestres: true,
+  ignorarCulDeSac: true,
   canteiroVivo: true,
   jardimChuvaPasseio: true,
   larguraJardimPasseio: DEFAULT_RAIN_GARDEN_WIDTH_PCT,
@@ -58,6 +56,7 @@ export function normalizeRoadEmbellishmentConfig(raw) {
     meioFioAtivo: src.meioFioAtivo !== undefined ? Boolean(src.meioFioAtivo) : true,
     alturaMeioFio,
     faixasPedestres: src.faixasPedestres !== undefined ? Boolean(src.faixasPedestres) : true,
+    ignorarCulDeSac: src.ignorarCulDeSac !== undefined ? Boolean(src.ignorarCulDeSac) : true,
     canteiroVivo: src.canteiroVivo !== undefined ? Boolean(src.canteiroVivo) : true,
     jardimChuvaPasseio: src.jardimChuvaPasseio !== undefined ? Boolean(src.jardimChuvaPasseio) : true,
     larguraJardimPasseio,
@@ -94,7 +93,10 @@ export function collectRoadMeshes(root) {
     const names = mats.map((m) => m?.name || '').filter(Boolean);
     const semantic = node.userData?.semanticTag || '';
 
-    if (semantic === 'MAT_ASFALTO' || names.some((n) => matchesTagCI(n, 'MAT_ASFALTO'))) {
+    if (semantic === 'MAT_ASFALTO_LOCAL' || names.some((n) => matchesTagCI(n, 'MAT_ASFALTO_LOCAL'))) {
+      node.userData.isLocalAsphalt = true;
+      asphaltMeshes.push(node);
+    } else if (semantic === 'MAT_ASFALTO' || names.some((n) => matchesTagCI(n, 'MAT_ASFALTO'))) {
       asphaltMeshes.push(node);
     } else if (semantic === 'MAT_PASSEIO_URBANO' || names.some((n) => matchesTagCI(n, 'MAT_PASSEIO_URBANO'))) {
       promenadeMeshes.push(node);
@@ -332,8 +334,10 @@ export function createRoadEmbellishmentSystem() {
   let autoRainGardenSharedMat = null;
   let currentCurbHeightM = DEFAULT_CURB_HEIGHT;
   let currentRainGardenWidthPct = DEFAULT_RAIN_GARDEN_WIDTH_PCT;
+  let currentIgnoreCulDeSac = true;
 
-  // Cached context for instant real-time rebuild when larguraJardimPasseio slider moves
+  // Cached context for instant real-time rebuild when larguraJardimPasseio or ignorarCulDeSac changes
+  let cachedCrosswalkInputs = null;
   let cachedPromenadeField = null;
   let cachedPromenadeMeshes = [];
   let cachedParentGroup = null;
@@ -370,12 +374,30 @@ export function createRoadEmbellishmentSystem() {
     promenadeBorderMesh = null;
     manualRainGardenBorderMesh = null;
     autoRainGardenSharedMat = null;
+    cachedCrosswalkInputs = null;
     cachedPromenadeField = null;
     cachedPromenadeMeshes = [];
     cachedParentGroup = null;
     cachedOnAutoRainGardenChanged = null;
     currentCurbHeightM = DEFAULT_CURB_HEIGHT;
     currentRainGardenWidthPct = DEFAULT_RAIN_GARDEN_WIDTH_PCT;
+    currentIgnoreCulDeSac = true;
+  }
+
+  function rebuildCrosswalks(cfg) {
+    disposeMesh(crosswalkMesh);
+    crosswalkMesh = null;
+    currentIgnoreCulDeSac = cfg.ignorarCulDeSac;
+    if (!cachedCrosswalkInputs || !cachedParentGroup) return;
+
+    crosswalkMesh = createCrosswalksInstancedMesh({
+      ...cachedCrosswalkInputs,
+      ignorarCulDeSac: cfg.ignorarCulDeSac,
+    });
+    if (crosswalkMesh) {
+      crosswalkMesh.visible = cfg.faixasPedestres;
+      cachedParentGroup.add(crosswalkMesh);
+    }
   }
 
   function rebuildAutoRainGarden(cfg, notifyCallback = true) {
@@ -451,8 +473,10 @@ export function createRoadEmbellishmentSystem() {
     // 1. Street curbs (0.15 m) & crosswalks ONLY on MAT_CALCADA / MAT_CANTEIRO (never MAT_PASSEIO_URBANO)
     const sidewalkEdges = extractFreeBoundaryEdges(sidewalkMeshes, siteBox, modelScale);
     const medianEdges = extractFreeBoundaryEdges(medianMeshes, siteBox, modelScale);
+    const asphaltEdges = extractFreeBoundaryEdges(asphaltMeshes, siteBox, modelScale);
     const allCurbEdges = [...sidewalkEdges, ...medianEdges];
     const sidewalkChains = chainBoundaryEdges(sidewalkEdges);
+    const asphaltChains = chainBoundaryEdges(asphaltEdges);
     const allChains = [...sidewalkChains, ...chainBoundaryEdges(medianEdges)];
 
     curbMesh = createCurbMesh(allChains, asphaltMeshes, modelScale, cfg.alturaMeioFio);
@@ -461,16 +485,14 @@ export function createRoadEmbellishmentSystem() {
       parentGroup.add(curbMesh);
     }
 
-    crosswalkMesh = createCrosswalksInstancedMesh({
+    cachedCrosswalkInputs = {
       sidewalkChains,
+      asphaltChains,
       allCurbEdges,
       asphaltMeshes,
       modelScale,
-    });
-    if (crosswalkMesh) {
-      crosswalkMesh.visible = cfg.faixasPedestres;
-      parentGroup.add(crosswalkMesh);
-    }
+    };
+    rebuildCrosswalks(cfg);
 
     // 2. Discreet flush lateral edging (0.03 m x 0.10 m, #D6D2C8) on MAT_PASSEIO_URBANO
     const promenadeEdges = extractFreeBoundaryEdges(promenadeMeshes, siteBox, modelScale);
@@ -527,8 +549,11 @@ export function createRoadEmbellishmentSystem() {
     } else {
       currentCurbHeightM = cfg.alturaMeioFio;
     }
-    if (crosswalkMesh) {
-      crosswalkMesh.visible = cfg.faixasPedestres;
+    if (cachedCrosswalkInputs && cfg.ignorarCulDeSac !== currentIgnoreCulDeSac) {
+      rebuildCrosswalks(cfg);
+    } else {
+      currentIgnoreCulDeSac = cfg.ignorarCulDeSac;
+      if (crosswalkMesh) crosswalkMesh.visible = cfg.faixasPedestres;
     }
 
     if (cachedPromenadeField && cfg.larguraJardimPasseio !== currentRainGardenWidthPct) {

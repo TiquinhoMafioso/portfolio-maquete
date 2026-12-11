@@ -1,230 +1,279 @@
 // ============================================================================
-// Corner Detection & Automatic Crosswalk InstancedMesh (js/roadCrosswalks.js)
-// ES Module nativo — submódulo de js/roadEmbellishment.js para detecção de
-// esquinas (55°–125° adjacentes a MAT_ASFALTO), raycast horizontal entre guias
-// opostas e projeção vertical de faixas termoplásticas (+0,015 m sobre asfalto).
+// Corner Detection, Cul-de-Sac Filter & Crosswalk InstancedMesh
+// (js/roadCrosswalks.js)
+// Submódulo de js/roadEmbellishment.js: detecção de balões de retorno
+// (turnaround bulbs, raio 5–18 m, zona de exclusão 18 m), validação de esquina
+// verdadeira (braços >= 4,0 m e boca de via válida), exclusão de
+// MAT_ASFALTO_LOCAL e projeção de faixas termoplásticas (+0,015 m).
 // ============================================================================
 
 import * as THREE from 'three';
+import { LOCAL_ASPHALT_TAG } from './roadTextures.js';
 
-function isEdgeOnOuterBox(ax, az, bx, bz, siteBox, tol) {
-  if (!siteBox || siteBox.isEmpty()) return false;
-  if (Math.abs(ax - siteBox.min.x) <= tol && Math.abs(bx - siteBox.min.x) <= tol) return true;
-  if (Math.abs(ax - siteBox.max.x) <= tol && Math.abs(bx - siteBox.max.x) <= tol) return true;
-  if (Math.abs(az - siteBox.min.z) <= tol && Math.abs(bz - siteBox.min.z) <= tol) return true;
-  if (Math.abs(az - siteBox.max.z) <= tol && Math.abs(bz - siteBox.max.z) <= tol) return true;
-  return false;
+export const CUL_DE_SAC_MIN_RADIUS_M = 5.0;
+export const CUL_DE_SAC_MAX_RADIUS_M = 18.0;
+export const CUL_DE_SAC_EXCLUSION_RADIUS_M = 18.0;
+export const TRUE_CORNER_MIN_ARM_M = 4.0;
+
+function matchesTagCI(name, tag) {
+  if (!name) return false;
+  const upper = String(name).trim().toUpperCase();
+  return (
+    upper === tag ||
+    upper.startsWith(`${tag}_`) ||
+    upper.startsWith(`${tag}.`) ||
+    upper.startsWith(`${tag} `)
+  );
+}
+
+export function isLocalAsphaltMesh(mesh) {
+  if (!mesh) return false;
+  if (mesh.userData?.isLocalAsphalt || mesh.userData?.semanticTag === LOCAL_ASPHALT_TAG) {
+    return true;
+  }
+  const rawMat = mesh.userData?.originalMaterial ?? mesh.material;
+  const mats = Array.isArray(rawMat) ? rawMat : [rawMat];
+  return mats.some((m) => matchesTagCI(m?.name, LOCAL_ASPHALT_TAG));
+}
+
+// ============================================================================
+// Cul-de-Sac Turnaround Bulb Detector (Arc Runs + Kåsa Least-Squares Circle Fit)
+// ============================================================================
+
+function fitCircleXZ(pts, invScale) {
+  const n = pts.length;
+  if (n < 5) return null;
+
+  let mx = 0;
+  let mz = 0;
+  for (let i = 0; i < n; i += 1) {
+    mx += pts[i].x * invScale;
+    mz += pts[i].z * invScale;
+  }
+  mx /= n;
+  mz /= n;
+
+  let suu = 0;
+  let suv = 0;
+  let svv = 0;
+  let suuu = 0;
+  let svvv = 0;
+  let suvv = 0;
+  let svuu = 0;
+
+  for (let i = 0; i < n; i += 1) {
+    const u = pts[i].x * invScale - mx;
+    const v = pts[i].z * invScale - mz;
+    const uu = u * u;
+    const vv = v * v;
+    suu += uu;
+    suv += u * v;
+    svv += vv;
+    suuu += uu * u;
+    svvv += vv * v;
+    suvv += u * vv;
+    svuu += v * uu;
+  }
+
+  const det = suu * svv - suv * suv;
+  if (Math.abs(det) < 1e-6) return null;
+
+  const rhs1 = 0.5 * (suuu + suvv);
+  const rhs2 = 0.5 * (svvv + svuu);
+  const uc = (rhs1 * svv - rhs2 * suv) / det;
+  const vc = (suu * rhs2 - suv * rhs1) / det;
+
+  const cxM = mx + uc;
+  const czM = mz + vc;
+
+  let sumR = 0;
+  const radii = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const r = Math.hypot(pts[i].x * invScale - cxM, pts[i].z * invScale - czM);
+    radii[i] = r;
+    sumR += r;
+  }
+  const radiusM = sumR / n;
+  if (radiusM < CUL_DE_SAC_MIN_RADIUS_M || radiusM > CUL_DE_SAC_MAX_RADIUS_M) return null;
+
+  let sqErr = 0;
+  for (let i = 0; i < n; i += 1) {
+    const dr = radii[i] - radiusM;
+    sqErr += dr * dr;
+  }
+  const rmsErrM = Math.sqrt(sqErr / n);
+  const maxAllowedErr = Math.max(0.45, radiusM * 0.13);
+  if (rmsErrM > maxAllowedErr) return null;
+
+  return { cxM, czM, radiusM, rmsErrM };
 }
 
 /**
- * Extracts welded free boundary edges (edges belonging to a single upward-facing triangle)
- * excluding edges resting on the outer terrain bounding box.
+ * Analyzes free boundary chains of MAT_ASFALTO and MAT_CALCADA to detect
+ * closed or semi-closed circular turnaround bulbs (>= 4 consecutive segments
+ * with uniform angular step, total sweep >= 135°, fitted radius 5.0–18.0 m).
  */
-export function extractFreeBoundaryEdges(meshes, siteBox, modelScale) {
-  if (!meshes || meshes.length === 0) return [];
+export function detectCulDeSacCenters(asphaltChains = [], sidewalkChains = [], modelScale = 1.0) {
+  const safeScale = Math.max(Number(modelScale) || 1.0, 1e-4);
+  const invScale = 1.0 / safeScale;
+  const allChains = [...(asphaltChains || []), ...(sidewalkChains || [])];
+  if (allChains.length === 0) return [];
 
-  const weldTol = Math.max(0.004 * modelScale, 1e-4);
-  const invWeld = 1 / weldTol;
-  const minEdgeLenSq = Math.pow(0.02 * modelScale, 2);
-  const boxSpan =
-    siteBox && !siteBox.isEmpty()
-      ? Math.max(siteBox.max.x - siteBox.min.x, siteBox.max.z - siteBox.min.z)
-      : 10;
-  const outerTol = Math.max(0.08 * modelScale, boxSpan * 0.004);
+  const minTurnRad = (4.0 * Math.PI) / 180;
+  const maxTurnRad = (68.0 * Math.PI) / 180;
+  const minSweepRad = (135.0 * Math.PI) / 180; // Distinguishes turnaround bulbs from 90° intersection fillets
+  const rawCenters = [];
 
-  const vertMap = new Map();
-  const vertices = [];
-  const edgeMap = new Map();
+  for (const chain of allChains) {
+    const { points, isClosed } = chain;
+    const n = points.length;
+    if (n < 5) continue;
 
-  const getWeldedId = (x, y, z) => {
-    const key = `${Math.round(x * invWeld)}_${Math.round(y * invWeld)}_${Math.round(z * invWeld)}`;
-    let id = vertMap.get(key);
-    if (id === undefined) {
-      id = vertices.length;
-      vertMap.set(key, id);
-      vertices.push({ x, y, z, count: 1 });
-    } else {
-      const v = vertices[id];
-      const n = v.count + 1;
-      v.x += (x - v.x) / n;
-      v.y += (y - v.y) / n;
-      v.z += (z - v.z) / n;
-      v.count = n;
+    const segCount = isClosed ? n : n - 1;
+    const segVecs = new Array(segCount);
+    for (let s = 0; s < segCount; s += 1) {
+      const a = points[s];
+      const b = points[(s + 1) % n];
+      const dx = (b.x - a.x) * invScale;
+      const dz = (b.z - a.z) * invScale;
+      const len = Math.hypot(dx, dz);
+      segVecs[s] = len > 1e-4 ? { dx: dx / len, dz: dz / len, len } : { dx: 0, dz: 0, len: 0 };
     }
-    return id;
-  };
 
-  const va = new THREE.Vector3();
-  const vb = new THREE.Vector3();
-  const vc = new THREE.Vector3();
-  const e1 = new THREE.Vector3();
-  const e2 = new THREE.Vector3();
-  const triN = new THREE.Vector3();
+    // Signed turn angle at vertex i between seg (i-1) and seg i
+    const turnCount = isClosed ? n : n - 2;
+    if (turnCount < 3) continue;
+    const turns = new Float64Array(turnCount);
+    const validTurn = new Uint8Array(turnCount);
 
-  const addEdge = (i0, i1, oppId) => {
-    if (i0 === i1) return;
-    const lo = i0 < i1 ? i0 : i1;
-    const hi = i0 < i1 ? i1 : i0;
-    const key = `${lo}_${hi}`;
-    const existing = edgeMap.get(key);
-    if (existing) existing.count += 1;
-    else edgeMap.set(key, { a: i0, b: i1, opp: oppId, count: 1 });
-  };
-
-  for (const mesh of meshes) {
-    const geom = mesh.geometry;
-    const pos = geom?.attributes?.position;
-    if (!pos) continue;
-    mesh.updateMatrixWorld(true);
-    const wm = mesh.matrixWorld;
-    const index = geom.index;
-    const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
-
-    for (let t = 0; t < triCount; t += 1) {
-      const i0 = index ? index.getX(t * 3) : t * 3;
-      const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
-      const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
-
-      va.fromBufferAttribute(pos, i0).applyMatrix4(wm);
-      vb.fromBufferAttribute(pos, i1).applyMatrix4(wm);
-      vc.fromBufferAttribute(pos, i2).applyMatrix4(wm);
-
-      e1.subVectors(vb, va);
-      e2.subVectors(vc, va);
-      triN.crossVectors(e1, e2);
-      const nLen = triN.length();
-      if (nLen < 1e-8 || triN.y / nLen < 0.45) continue;
-
-      const wa = getWeldedId(va.x, va.y, va.z);
-      const wb = getWeldedId(vb.x, vb.y, vb.z);
-      const wc = getWeldedId(vc.x, vc.y, vc.z);
-
-      addEdge(wa, wb, wc);
-      addEdge(wb, wc, wa);
-      addEdge(wc, wa, wb);
-    }
-  }
-
-  const boundaryEdges = [];
-  for (const edge of edgeMap.values()) {
-    if (edge.count !== 1) continue;
-    const pA = vertices[edge.a];
-    const pB = vertices[edge.b];
-    const pOpp = vertices[edge.opp];
-
-    const dx = pB.x - pA.x;
-    const dz = pB.z - pA.z;
-    const lenSq = dx * dx + dz * dz;
-    if (lenSq < minEdgeLenSq) continue;
-    if (isEdgeOnOuterBox(pA.x, pA.z, pB.x, pB.z, siteBox, outerTol)) continue;
-
-    const len = Math.sqrt(lenSq);
-    const tx = dx / len;
-    const tz = dz / len;
-    const mx = (pA.x + pB.x) * 0.5;
-    const mz = (pA.z + pB.z) * 0.5;
-    const leftDot = -tz * (pOpp.x - mx) + tx * (pOpp.z - mz);
-    const inX = leftDot >= 0 ? -tz : tz;
-    const inZ = leftDot >= 0 ? tx : -tx;
-
-    boundaryEdges.push({
-      aId: edge.a,
-      bId: edge.b,
-      ax: pA.x,
-      ay: pA.y,
-      az: pA.z,
-      bx: pB.x,
-      by: pB.y,
-      bz: pB.z,
-      inX,
-      inZ,
-      len,
-    });
-  }
-
-  return boundaryEdges;
-}
-
-/**
- * Chains unordered boundary edges into ordered open polylines or closed loops,
- * keeping consistent inward normal orientation per segment.
- */
-export function chainBoundaryEdges(edges) {
-  if (!edges || edges.length === 0) return [];
-
-  const adj = new Map();
-  const addAdj = (vid, idx) => {
-    let list = adj.get(vid);
-    if (!list) {
-      list = [];
-      adj.set(vid, list);
-    }
-    list.push(idx);
-  };
-
-  for (let i = 0; i < edges.length; i += 1) {
-    addAdj(edges[i].aId, i);
-    addAdj(edges[i].bId, i);
-  }
-
-  const visited = new Uint8Array(edges.length);
-  const chains = [];
-
-  const traceFrom = (startEdgeIdx, startVid) => {
-    const pts = [];
-    const segInwards = [];
-    let currEdgeIdx = startEdgeIdx;
-    let currVid = startVid;
-
-    while (currEdgeIdx !== -1 && !visited[currEdgeIdx]) {
-      visited[currEdgeIdx] = 1;
-      const e = edges[currEdgeIdx];
-      const forward = e.aId === currVid;
-      const sx = forward ? e.ax : e.bx;
-      const sy = forward ? e.ay : e.by;
-      const sz = forward ? e.az : e.bz;
-      const ex = forward ? e.bx : e.ax;
-      const ey = forward ? e.by : e.ay;
-      const ez = forward ? e.bz : e.az;
-      const nextVid = forward ? e.bId : e.aId;
-
-      if (pts.length === 0) pts.push({ id: currVid, x: sx, y: sy, z: sz });
-      pts.push({ id: nextVid, x: ex, y: ey, z: ez });
-      segInwards.push({ x: e.inX, z: e.inZ });
-
-      currVid = nextVid;
-      const neighbors = adj.get(currVid) || [];
-      currEdgeIdx = -1;
-      for (const nIdx of neighbors) {
-        if (!visited[nIdx]) {
-          currEdgeIdx = nIdx;
-          break;
-        }
+    for (let k = 0; k < turnCount; k += 1) {
+      const prevIdx = isClosed ? (k - 1 + segCount) % segCount : k;
+      const nextIdx = isClosed ? k : k + 1;
+      const s0 = segVecs[prevIdx];
+      const s1 = segVecs[nextIdx];
+      if (s0.len < 0.25 || s1.len < 0.25 || s0.len > 14.0 || s1.len > 14.0) continue;
+      const dot = THREE.MathUtils.clamp(s0.dx * s1.dx + s0.dz * s1.dz, -1, 1);
+      const cross = s0.dx * s1.dz - s0.dz * s1.dx;
+      const ang = Math.atan2(cross, dot);
+      const absA = Math.abs(ang);
+      if (absA >= minTurnRad && absA <= maxTurnRad) {
+        turns[k] = ang;
+        validTurn[k] = 1;
       }
     }
 
-    const isClosed = pts.length >= 4 && pts[0].id === pts[pts.length - 1].id;
-    if (isClosed) pts.pop();
-    return { points: pts, segInwards, isClosed };
-  };
+    // Scan contiguous runs of same-sign arc turns (wrap around once for closed loops)
+    const scanLen = isClosed ? turnCount * 2 : turnCount;
+    let runStart = -1;
+    let runSign = 0;
 
-  for (const [vid, list] of adj.entries()) {
-    if (list.length !== 1) continue;
-    const eIdx = list[0];
-    if (!visited[eIdx]) {
-      const chain = traceFrom(eIdx, vid);
-      if (chain.points.length >= 2) chains.push(chain);
+    const evaluateRun = (startIdx, endIdx) => {
+      const len = Math.min(endIdx - startIdx, turnCount);
+      // >= 4 consecutive segments requires >= 3 consecutive interior turns
+      if (len < 3) return;
+
+      let sweep = 0;
+      let sumAbs = 0;
+      let minAbs = Infinity;
+      let maxAbs = 0;
+      for (let r = 0; r < len; r += 1) {
+        const a = Math.abs(turns[(startIdx + r) % turnCount]);
+        sweep += a;
+        sumAbs += a;
+        if (a < minAbs) minAbs = a;
+        if (a > maxAbs) maxAbs = a;
+      }
+      if (sweep < minSweepRad) return;
+
+      // Uniform angular variation check (robust to slight SketchUp end-segment variance)
+      const meanAbs = sumAbs / len;
+      let varSum = 0;
+      for (let r = 0; r < len; r += 1) {
+        const da = Math.abs(turns[(startIdx + r) % turnCount]) - meanAbs;
+        varSum += da * da;
+      }
+      const stdAbs = Math.sqrt(varSum / len);
+      if (stdAbs > meanAbs * 0.45 && maxAbs > minAbs * 2.5) return;
+
+      // Collect unique arc vertices spanned by the (len + 1) consecutive segments
+      const arcPts = [];
+      const seenVerts = new Set();
+      const firstSeg = isClosed ? (startIdx - 1 + segCount) % segCount : startIdx;
+      const segsInRun = Math.min(len + 1, segCount);
+      for (let sOff = 0; sOff <= segsInRun; sOff += 1) {
+        const vIdx = (firstSeg + sOff) % n;
+        if (!seenVerts.has(vIdx)) {
+          seenVerts.add(vIdx);
+          arcPts.push(points[vIdx]);
+        }
+      }
+
+      const fit = fitCircleXZ(arcPts, invScale);
+      if (fit) {
+        rawCenters.push({
+          x: fit.cxM * safeScale,
+          z: fit.czM * safeScale,
+          radiusM: fit.radiusM,
+        });
+      }
+    };
+
+    for (let i = 0; i <= scanLen; i += 1) {
+      const idx = i % turnCount;
+      const ok = i < scanLen && validTurn[idx] === 1;
+      const sgn = ok ? (turns[idx] > 0 ? 1 : -1) : 0;
+
+      if (ok && runStart === -1) {
+        runStart = i;
+        runSign = sgn;
+      } else if (ok && sgn === runSign) {
+        if (i - runStart >= turnCount) {
+          evaluateRun(runStart, i);
+          runStart = -1;
+          runSign = 0;
+        }
+      } else {
+        if (runStart !== -1) {
+          evaluateRun(runStart, i);
+        }
+        if (ok) {
+          runStart = i;
+          runSign = sgn;
+        } else {
+          runStart = -1;
+          runSign = 0;
+        }
+      }
     }
   }
-  for (let i = 0; i < edges.length; i += 1) {
-    if (!visited[i]) {
-      const chain = traceFrom(i, edges[i].aId);
-      if (chain.points.length >= 2) chains.push(chain);
+
+  // Deduplicate concentric detections (e.g., inner MAT_ASFALTO bulb + outer MAT_CALCADA bulb)
+  const mergeDistSq = Math.pow(6.0 * safeScale, 2);
+  const clusters = [];
+  for (const c of rawCenters) {
+    let merged = false;
+    for (const cl of clusters) {
+      const dx = c.x - cl.x;
+      const dz = c.z - cl.z;
+      if (dx * dx + dz * dz <= mergeDistSq) {
+        const nextN = cl.count + 1;
+        cl.x += (c.x - cl.x) / nextN;
+        cl.z += (c.z - cl.z) / nextN;
+        cl.radiusM = (cl.radiusM * cl.count + c.radiusM) / nextN;
+        cl.count = nextN;
+        merged = true;
+        break;
+      }
     }
+    if (!merged) clusters.push({ x: c.x, z: c.z, radiusM: c.radiusM, count: 1 });
   }
 
-  return chains;
+  return clusters;
 }
+
+// ============================================================================
+// Chain Simplification & Crosswalk InstancedMesh Generation
+// ============================================================================
 
 function simplifyChainForCorners(chain) {
   const { points, segInwards, isClosed } = chain;
@@ -292,15 +341,36 @@ function rayIntersectSegment2D(ox, oz, dx, dz, ax, az, bx, bz) {
 /**
  * Generates an InstancedMesh of white thermoplastic zebra crosswalk stripes
  * (#F2F2EE, roughness 0.85, 0.40 m wide, 0.40 m spacing, 3.0 m crossing length)
- * projected +0.015 m above MAT_ASFALTO at detected sidewalk corners (55°–125°).
+ * projected +0.015 m above MAT_ASFALTO at validated true corners (both arms >= 4.0 m),
+ * suppressing MAT_ASFALTO_LOCAL and detected cul-de-sac turnaround exclusion zones (18.0 m).
  */
 export function createCrosswalksInstancedMesh({
   sidewalkChains,
+  asphaltChains = [],
   allCurbEdges,
   asphaltMeshes,
   modelScale,
+  ignorarCulDeSac = true,
 }) {
   if (!sidewalkChains.length || !asphaltMeshes.length || !allCurbEdges.length) return null;
+
+  // Exclude MAT_ASFALTO_LOCAL faces completely from crosswalk eligibility
+  const eligibleAsphaltMeshes = asphaltMeshes.filter((m) => !isLocalAsphaltMesh(m));
+  if (eligibleAsphaltMeshes.length === 0) return null;
+
+  const culDeSacCenters = ignorarCulDeSac
+    ? detectCulDeSacCenters(asphaltChains, sidewalkChains, modelScale)
+    : [];
+  const exclusionRadiusSq = Math.pow(CUL_DE_SAC_EXCLUSION_RADIUS_M * modelScale, 2);
+
+  const isInsideCulDeSacZone = (x, z) => {
+    for (let i = 0; i < culDeSacCenters.length; i += 1) {
+      const dx = x - culDeSacCenters[i].x;
+      const dz = z - culDeSacCenters[i].z;
+      if (dx * dx + dz * dz <= exclusionRadiusSq) return true;
+    }
+    return false;
+  };
 
   const setbackDist = 1.6 * modelScale;
   const stripeWidth = 0.40 * modelScale;
@@ -309,22 +379,25 @@ export function createCrosswalksInstancedMesh({
   const stripeLength = 3.0 * modelScale;
   const stripeLift = 0.015 * modelScale;
   const curbMargin = 0.35 * modelScale;
-  const minRoadWidth = 2.6 * modelScale;
-  const maxRoadWidth = 26.0 * modelScale;
+  const minRoadWidth = 3.2 * modelScale;
+  const maxRoadWidth = 24.0 * modelScale;
   const dedupDist = 2.8 * modelScale;
-  const minArmLen = 1.8 * modelScale;
+  const minArmLen = TRUE_CORNER_MIN_ARM_M * modelScale; // 4.0 m on BOTH adjacent segments
   const filletMaxSeg = 2.6 * modelScale;
 
   const raycaster = new THREE.Raycaster();
   const downDir = new THREE.Vector3(0, -1, 0);
   const rayOrigin = new THREE.Vector3();
 
-  const sampleAsphalt = (x, refY, z) => {
+  // Raycast against all asphalt meshes so MAT_ASFALTO_LOCAL actively blocks any hit on top of it
+  const sampleValidAsphalt = (x, refY, z) => {
     rayOrigin.set(x, refY + 2.5 * modelScale, z);
     raycaster.set(rayOrigin, downDir);
     raycaster.far = 5.5 * modelScale;
     const hits = raycaster.intersectObjects(asphaltMeshes, false);
-    return hits.length > 0 ? hits[0] : null;
+    if (hits.length === 0) return null;
+    if (isLocalAsphaltMesh(hits[0].object)) return null;
+    return hits[0];
   };
 
   const candidateArms = [];
@@ -364,17 +437,16 @@ export function createCrosswalksInstancedMesh({
       );
       const angleDeg = (Math.acos(dotInner) * 180) / Math.PI;
 
+      // True corner validation: BOTH adjacent sidewalk segments must be >= 4.0 m
       if (angleDeg >= 55 && angleDeg <= 125) {
-        const corner = points[i];
-        if (prevSeg.len >= minArmLen) {
+        if (prevSeg.len >= minArmLen && nextSeg.len >= minArmLen) {
+          const corner = points[i];
           candidateArms.push({
             cx: corner.x, cy: corner.y, cz: corner.z,
             dirX: -prevSeg.dx, dirZ: -prevSeg.dz,
             outX: prevSeg.outX, outZ: prevSeg.outZ,
             armLen: prevSeg.len,
           });
-        }
-        if (nextSeg.len >= minArmLen) {
           candidateArms.push({
             cx: corner.x, cy: corner.y, cz: corner.z,
             dirX: nextSeg.dx, dirZ: nextSeg.dz,
@@ -385,7 +457,7 @@ export function createCrosswalksInstancedMesh({
         continue;
       }
 
-      // Rounded SketchUp corner fillet (consecutive short segments summing to 55°–125°)
+      // Rounded SketchUp corner fillet: both entry and exit arms must be >= 4.0 m
       if (prevSeg.len >= minArmLen && nextSeg.len < filletMaxSeg && angleDeg > 125 && angleDeg < 172) {
         let j = i;
         let accumLen = 0;
@@ -440,22 +512,30 @@ export function createCrosswalksInstancedMesh({
   const instMat = new THREE.Matrix4();
 
   for (const arm of candidateArms) {
-    const maxOffset = Math.max(setbackDist, arm.armLen - stripeLength * 0.5);
+    if (ignorarCulDeSac && isInsideCulDeSacZone(arm.cx, arm.cz)) continue;
+
     const bandCenterAlongArm =
       arm.armLen >= setbackDist + stripeLength
         ? setbackDist + stripeLength * 0.5
-        : Math.min(maxOffset, Math.max(setbackDist, arm.armLen * 0.5));
+        : Math.max(setbackDist, Math.min(arm.armLen - stripeLength * 0.5, arm.armLen * 0.5));
 
     const ox = arm.cx + arm.dirX * bandCenterAlongArm;
     const oz = arm.cz + arm.dirZ * bandCenterAlongArm;
     const oy = arm.cy;
 
-    const nearAsphalt = sampleAsphalt(ox + arm.outX * (0.55 * modelScale), oy, oz + arm.outZ * (0.55 * modelScale));
+    if (ignorarCulDeSac && isInsideCulDeSacZone(ox, oz)) continue;
+
+    const nearAsphalt = sampleValidAsphalt(ox + arm.outX * (0.55 * modelScale), oy, oz + arm.outZ * (0.55 * modelScale));
     if (!nearAsphalt) continue;
 
+    // Trace perpendicular crossing until opposite facing curb edge (MAT_CALCADA or MAT_CANTEIRO)
     let bestT = Infinity;
     for (let eIdx = 0; eIdx < allCurbEdges.length; eIdx += 1) {
       const e = allCurbEdges[eIdx];
+      // Opposite curb inward normal must generally point away from the road along arm.out
+      const oppFaceDot = arm.outX * e.inX + arm.outZ * e.inZ;
+      if (oppFaceDot < 0.45) continue;
+
       const hit = rayIntersectSegment2D(ox, oz, arm.outX, arm.outZ, e.ax, e.az, e.bx, e.bz);
       if (!hit || hit.t < minRoadWidth || hit.t > maxRoadWidth || hit.t >= bestT) continue;
       const hitY = e.ay + (e.by - e.ay) * hit.u;
@@ -464,13 +544,19 @@ export function createCrosswalksInstancedMesh({
     }
     if (!Number.isFinite(bestT)) continue;
 
-    const midHit = sampleAsphalt(ox + arm.outX * (bestT * 0.5), oy, oz + arm.outZ * (bestT * 0.5));
-    const q1Hit = sampleAsphalt(ox + arm.outX * (bestT * 0.25), oy, oz + arm.outZ * (bestT * 0.25));
-    const q3Hit = sampleAsphalt(ox + arm.outX * (bestT * 0.75), oy, oz + arm.outZ * (bestT * 0.75));
-    if (!midHit || !q1Hit || !q3Hit) continue;
-
     const midX = ox + arm.outX * (bestT * 0.5);
     const midZ = oz + arm.outZ * (bestT * 0.5);
+    if (ignorarCulDeSac && isInsideCulDeSacZone(midX, midZ)) continue;
+
+    // Validate continuous non-local MAT_ASFALTO across the road mouth & along the street corridor
+    const midHit = sampleValidAsphalt(midX, oy, midZ);
+    const q1Hit = sampleValidAsphalt(ox + arm.outX * (bestT * 0.25), oy, oz + arm.outZ * (bestT * 0.25));
+    const q3Hit = sampleValidAsphalt(ox + arm.outX * (bestT * 0.75), oy, oz + arm.outZ * (bestT * 0.75));
+    if (!midHit || !q1Hit || !q3Hit) continue;
+
+    const mouthAhead = sampleValidAsphalt(midX + arm.dirX * (1.8 * modelScale), midHit.point.y, midZ + arm.dirZ * (1.8 * modelScale));
+    const mouthBack = sampleValidAsphalt(midX - arm.dirX * (1.2 * modelScale), midHit.point.y, midZ - arm.dirZ * (1.2 * modelScale));
+    if (!mouthAhead || !mouthBack) continue;
 
     let isDuplicate = false;
     for (const prev of acceptedCrossings) {
@@ -499,13 +585,13 @@ export function createCrosswalksInstancedMesh({
       const sx = ox + arm.outX * distT;
       const sz = oz + arm.outZ * distT;
 
-      const cHit = sampleAsphalt(sx, midHit.point.y, sz);
+      const cHit = sampleValidAsphalt(sx, midHit.point.y, sz);
       if (!cHit) continue;
 
-      const fHit = sampleAsphalt(sx + arm.dirX * halfLen, cHit.point.y, sz + arm.dirZ * halfLen);
-      const bHit = sampleAsphalt(sx - arm.dirX * halfLen, cHit.point.y, sz - arm.dirZ * halfLen);
-      const rHit = sampleAsphalt(sx + arm.outX * halfWid, cHit.point.y, sz + arm.outZ * halfWid);
-      const lHit = sampleAsphalt(sx - arm.outX * halfWid, cHit.point.y, sz - arm.outZ * halfWid);
+      const fHit = sampleValidAsphalt(sx + arm.dirX * halfLen, cHit.point.y, sz + arm.dirZ * halfLen);
+      const bHit = sampleValidAsphalt(sx - arm.dirX * halfLen, cHit.point.y, sz - arm.dirZ * halfLen);
+      const rHit = sampleValidAsphalt(sx + arm.outX * halfWid, cHit.point.y, sz + arm.outZ * halfWid);
+      const lHit = sampleValidAsphalt(sx - arm.outX * halfWid, cHit.point.y, sz - arm.outZ * halfWid);
 
       const yCenter = cHit.point.y;
       const yFwd = fHit ? fHit.point.y : yCenter;
@@ -554,6 +640,7 @@ export function createCrosswalksInstancedMesh({
   instanced.userData.originalMaterial = stripeMat;
   instanced.userData.isRoadEmbellishment = true;
   instanced.userData.crossingCount = acceptedCrossings.length;
+  instanced.userData.culDeSacCount = culDeSacCenters.length;
 
   for (let i = 0; i < stripeMatrices.length; i += 1) {
     instanced.setMatrixAt(i, stripeMatrices[i]);

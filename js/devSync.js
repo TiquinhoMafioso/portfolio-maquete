@@ -52,6 +52,7 @@ export function queryDevDom() {
     devCfgAlturaMeioFio: document.getElementById('dev-cfg-altura-meio-fio'),
     devCfgAlturaMeioFioVal: document.getElementById('dev-cfg-altura-meio-fio-val'),
     devCfgFaixasPedestres: document.getElementById('dev-cfg-faixas-pedestres'),
+    devCfgIgnorarCulDeSac: document.getElementById('dev-cfg-ignorar-cul-de-sac'),
     devCfgCanteiroVivo: document.getElementById('dev-cfg-canteiro-vivo'),
     devCfgJardimChuvaPasseio: document.getElementById('dev-cfg-jardim-chuva-passeio'),
     devCfgLarguraJardimPasseio: document.getElementById('dev-cfg-largura-jardim-passeio'),
@@ -293,6 +294,9 @@ export function syncDevConfigInputs(devDom, project, cfg) {
   }
   if (devDom.devCfgFaixasPedestres) {
     devDom.devCfgFaixasPedestres.checked = Boolean(cfg.faixasPedestres);
+  }
+  if (devDom.devCfgIgnorarCulDeSac) {
+    devDom.devCfgIgnorarCulDeSac.checked = Boolean(cfg.ignorarCulDeSac);
   }
   if (devDom.devCfgCanteiroVivo) {
     devDom.devCfgCanteiroVivo.checked = Boolean(cfg.canteiroVivo);

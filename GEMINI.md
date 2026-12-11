@@ -16,8 +16,9 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/lighting.js` | Ativo | Iluminação noturna (`MAT_LUZ_*`/`LUZ_`), clusterização 3D, halos ópticos, `PointLight`s e clareza de vidro |
 | `js/scaleFigures.js` | Ativo | Escalas humanas, tutores/cães, gatos, ciclistas e lazer em parque (croqui/nanquim, billboarding Y) |
 | `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
-| `js/roadEmbellishment.js` | Ativo | Embelezamento viário procedural: detecção `MAT_ASFALTO`/`CALCADA`/`CANTEIRO`/`PASSEIO_URBANO`/`JARDIM_CHUVA` e ciclo de vida |
-| `js/roadCrosswalks.js` | Ativo | Submódulo viário: extração/encadeamento de bordas livres, detecção de esquinas (`55°–125°`) e `InstancedMesh` de faixas |
+| `js/roadEmbellishment.js` | Ativo | Embelezamento viário procedural: detecção `MAT_ASFALTO`/`ASFALTO_LOCAL`/`CALCADA`/`CANTEIRO`/`PASSEIO_URBANO`/`JARDIM_CHUVA` |
+| `js/roadBoundary.js` | Ativo | Submódulo viário: soldagem, extração de arestas de borda livre (sem box externo) e encadeamento em polilinhas/loops |
+| `js/roadCrosswalks.js` | Ativo | Submódulo viário: detecção de balões cul-de-sac (raio 5–18 m, exclusão 18 m), esquinas verdadeiras (`>= 4 m`) e faixas |
 | `js/rainGardenPromenade.js` | Ativo | Submódulo viário: guia nivelada (`0,03×0,10 m`), contenção e jardim de chuva central automático em `MAT_PASSEIO_URBANO` |
 | `js/rainGardenVegetation.js` | Ativo | Submódulo de `js/grass.js`: vegetação densa de biorretenção (gramíneas altas, folhagens em roseta e pontos floridos) |
 | `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |

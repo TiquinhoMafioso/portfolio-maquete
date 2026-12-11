@@ -175,6 +175,7 @@ export function createDevPanelController({
     bindDevToggle(devDom.devCfgSom, 'somAmbiente');
     bindDevToggle(devDom.devCfgMeioFio, 'meioFioAtivo');
     bindDevToggle(devDom.devCfgFaixasPedestres, 'faixasPedestres');
+    bindDevToggle(devDom.devCfgIgnorarCulDeSac, 'ignorarCulDeSac');
     bindDevToggle(devDom.devCfgCanteiroVivo, 'canteiroVivo');
     bindDevToggle(devDom.devCfgJardimChuvaPasseio, 'jardimChuvaPasseio');
 

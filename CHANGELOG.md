@@ -1,5 +1,10 @@
 # Changelog
 
+## V18 — 2026-12-11
+- Implementado filtro automático de cul-de-sacs em `js/roadCrosswalks.js` (extraindo utilitários de borda para `js/roadBoundary.js`): detecção de balões de retorno (`>= 4` segmentos com variação angular uniforme e ajuste circular Kåsa entre `5,0 m` e `18,0 m`), zona de exclusão de `18,0 m` a partir do centro do balão e validação de esquina verdadeira (ambos os segmentos adjacentes de `MAT_CALCADA` com `>= 4,0 m` cruzando boca de via válida).
+- Registrado `MAT_ASFALTO_LOCAL` (`js/roadTextures.js`, `js/materials.js`, `js/roadEmbellishment.js`) com o mesmo shader/textura PBR triplanar de `MAT_ASFALTO`, mas completamente ignorado por `js/roadCrosswalks.js`.
+- Adicionado o toggle **Ignorar faixas em cul-de-sacs** (`ignorarCulDeSac`, padrão `true`) com reconstrução ao vivo na seção Urbanismo do `?dev=1` e persistência em `ProjectConfig` (`js/state.js`, `js/devPanel.js`, `js/devSync.js`, `index.html`, `LISTA_MATERIAIS_SKETCHUP.txt`).
+
 ## V17 — 2026-12-11
 - Adicionado suporte completo a `MAT_PASSEIO_URBANO` (piso intertravado permeável espinha-de-peixe `#C4B8A6`, `roughness` ~`0,86`, juntas drenantes escuras) e `MAT_JARDIM_CHUVA` (substrato drenante de solo orgânico escuro + seixos/brita) em `js/roadTextures.js`, `js/urbanPromenadeShaders.js`, `js/materials.js` e `js/semanticProcessor.js`.
 - Criados `js/rainGardenPromenade.js` e `js/rainGardenVegetation.js` integrados a `js/roadEmbellishment.js` e `js/grass.js`: guia nivelada discreta (`0,03 m × 0,10 m`, `#D6D2C8`, sem meio-fio de rua nem faixas de veículos), contenção e flora densa em canteiros manuais `MAT_JARDIM_CHUVA` e jardim de chuva central automático em trechos largos e alargamentos circulares de `MAT_PASSEIO_URBANO`.

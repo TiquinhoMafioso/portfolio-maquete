@@ -86,6 +86,7 @@ export function detectSemanticTag(node, stopAt) {
   // Material tags checked in specificity order (more specific tags before base prefixes)
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CORTE_SOLO'))) return 'MAT_CORTE_SOLO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_AGUA'))) return 'MAT_AGUA';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ASFALTO_LOCAL'))) return 'MAT_ASFALTO_LOCAL';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ASFALTO'))) return 'MAT_ASFALTO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_PASSEIO_URBANO'))) return 'MAT_PASSEIO_URBANO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_JARDIM_CHUVA'))) return 'MAT_JARDIM_CHUVA';
@@ -285,22 +286,13 @@ export function createMaterialSystem({
 
   function createUrbanPromenadeMaterial(modelScale = 1.0) {
     return trackModelMaterial(
-      createUrbanPromenadeMaterialRaw({
-        urbanPromenadeTextures: textures.urbanPromenadeTextures,
-        contourSystem,
-        modelScale,
-      })
+      createUrbanPromenadeMaterialRaw({ urbanPromenadeTextures: textures.urbanPromenadeTextures, contourSystem, modelScale })
     );
   }
 
   function createRainGardenMaterial(modelScale = 1.0, polygonOffset = false) {
     return trackModelMaterial(
-      createRainGardenMaterialRaw({
-        rainGardenTextures: textures.rainGardenTextures,
-        contourSystem,
-        modelScale,
-        polygonOffset,
-      })
+      createRainGardenMaterialRaw({ rainGardenTextures: textures.rainGardenTextures, contourSystem, modelScale, polygonOffset })
     );
   }
 
@@ -415,6 +407,7 @@ export function createMaterialSystem({
         : node.userData.originalMaterial;
 
       switch (tag) {
+        case 'MAT_ASFALTO_LOCAL':
         case 'MAT_ASFALTO': {
           const roadPts = collectMeshWorldVertices(node, true);
           const roadPca = computePrincipalAxisXZ(roadPts);
@@ -423,6 +416,7 @@ export function createMaterialSystem({
           node.userData.originalMaterial = asphaltMat;
           node.userData.semanticTag = tag;
           node.userData.isAsphalt = true;
+          node.userData.isLocalAsphalt = tag === 'MAT_ASFALTO_LOCAL';
           node.castShadow = true;
           node.receiveShadow = true;
           asphaltMeshes.push(node);

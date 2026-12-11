@@ -76,6 +76,7 @@
  * @property {boolean} meioFioAtivo - Ativa meio-fio automático nas bordas livres de `MAT_CALCADA` e `MAT_CANTEIRO`.
  * @property {number} alturaMeioFio - Altura do meio-fio em metros (0.08–0.25, padrão 0.15).
  * @property {boolean} faixasPedestres - Ativa faixas de pedestres automáticas nas esquinas.
+ * @property {boolean} ignorarCulDeSac - Suprime faixas de pedestres em cul-de-sacs / balões de retorno (raio 18 m).
  * @property {boolean} canteiroVivo - Ativa grama/vegetação baixa procedural em `MAT_CANTEIRO`.
  * @property {boolean} jardimChuvaPasseio - Ativa jardim de chuva central automático em `MAT_PASSEIO_URBANO`.
  * @property {number} larguraJardimPasseio - Largura do canteiro central de jardim de chuva em % do corredor (20–45, padrão 32).
@@ -194,6 +195,7 @@ export const DEFAULT_PROJECT_CONFIG = Object.freeze({
   meioFioAtivo: true,
   alturaMeioFio: 0.15,
   faixasPedestres: true,
+  ignorarCulDeSac: true,
   canteiroVivo: true,
   jardimChuvaPasseio: true,
   larguraJardimPasseio: 32,
