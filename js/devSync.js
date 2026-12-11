@@ -48,6 +48,14 @@ export function queryDevDom() {
     devCfgQtdAnimais: document.getElementById('dev-cfg-qtd-animais'),
     devCfgQtdAnimaisVal: document.getElementById('dev-cfg-qtd-animais-val'),
     devCfgVincularEscala: document.getElementById('dev-cfg-vincular-escala'),
+    devCfgMeioFio: document.getElementById('dev-cfg-meio-fio'),
+    devCfgAlturaMeioFio: document.getElementById('dev-cfg-altura-meio-fio'),
+    devCfgAlturaMeioFioVal: document.getElementById('dev-cfg-altura-meio-fio-val'),
+    devCfgFaixasPedestres: document.getElementById('dev-cfg-faixas-pedestres'),
+    devCfgCanteiroVivo: document.getElementById('dev-cfg-canteiro-vivo'),
+    devCfgJardimChuvaPasseio: document.getElementById('dev-cfg-jardim-chuva-passeio'),
+    devCfgLarguraJardimPasseio: document.getElementById('dev-cfg-largura-jardim-passeio'),
+    devCfgLarguraJardimPasseioVal: document.getElementById('dev-cfg-largura-jardim-passeio-val'),
     devCfgLeito: document.getElementById('dev-cfg-leito'),
     devCfgAgua: document.getElementById('dev-cfg-agua'),
     devCfgFumaca: document.getElementById('dev-cfg-fumaca'),
@@ -275,6 +283,28 @@ export function syncDevConfigInputs(devDom, project, cfg) {
   }
   if (devDom.devCfgVincularEscala) {
     devDom.devCfgVincularEscala.checked = cfg.vincularEscalaUrbana;
+  }
+  if (devDom.devCfgMeioFio) devDom.devCfgMeioFio.checked = Boolean(cfg.meioFioAtivo);
+  if (devDom.devCfgAlturaMeioFio) {
+    devDom.devCfgAlturaMeioFio.value = String(cfg.alturaMeioFio);
+  }
+  if (devDom.devCfgAlturaMeioFioVal) {
+    devDom.devCfgAlturaMeioFioVal.textContent = `${Number(cfg.alturaMeioFio).toFixed(2)} m`;
+  }
+  if (devDom.devCfgFaixasPedestres) {
+    devDom.devCfgFaixasPedestres.checked = Boolean(cfg.faixasPedestres);
+  }
+  if (devDom.devCfgCanteiroVivo) {
+    devDom.devCfgCanteiroVivo.checked = Boolean(cfg.canteiroVivo);
+  }
+  if (devDom.devCfgJardimChuvaPasseio) {
+    devDom.devCfgJardimChuvaPasseio.checked = Boolean(cfg.jardimChuvaPasseio);
+  }
+  if (devDom.devCfgLarguraJardimPasseio) {
+    devDom.devCfgLarguraJardimPasseio.value = String(cfg.larguraJardimPasseio);
+  }
+  if (devDom.devCfgLarguraJardimPasseioVal) {
+    devDom.devCfgLarguraJardimPasseioVal.textContent = `${Math.round(Number(cfg.larguraJardimPasseio))}%`;
   }
   if (devDom.devCfgLeito) devDom.devCfgLeito.checked = cfg.ecossistemaLeito;
   if (devDom.devCfgAgua) devDom.devCfgAgua.checked = cfg.aguaInterativa;

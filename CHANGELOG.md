@@ -1,5 +1,19 @@
 # Changelog
 
+## V17 — 2026-12-11
+- Adicionado suporte completo a `MAT_PASSEIO_URBANO` (piso intertravado permeável espinha-de-peixe `#C4B8A6`, `roughness` ~`0,86`, juntas drenantes escuras) e `MAT_JARDIM_CHUVA` (substrato drenante de solo orgânico escuro + seixos/brita) em `js/roadTextures.js`, `js/urbanPromenadeShaders.js`, `js/materials.js` e `js/semanticProcessor.js`.
+- Criados `js/rainGardenPromenade.js` e `js/rainGardenVegetation.js` integrados a `js/roadEmbellishment.js` e `js/grass.js`: guia nivelada discreta (`0,03 m × 0,10 m`, `#D6D2C8`, sem meio-fio de rua nem faixas de veículos), contenção e flora densa em canteiros manuais `MAT_JARDIM_CHUVA` e jardim de chuva central automático em trechos largos e alargamentos circulares de `MAT_PASSEIO_URBANO`.
+- Adicionados os controles `jardimChuvaPasseio` (padrão `true`) e `larguraJardimPasseio` (`20%–45%`, padrão `32%`) na seção Urbanismo do `?dev=1` com atualização ao vivo e persistência em `ProjectConfig` (`js/state.js`, `js/devPanel.js`, `js/devSync.js`, `index.html`, `LISTA_MATERIAIS_SKETCHUP.txt`).
+
+## V16 — 2026-12-10
+- Criado `js/roadTextures.js` (1024×1024 seamless) e atualizado `js/surfaceShaders.js` / `js/materials.js` / `js/semanticProcessor.js` com projeção PBR Triplanar métrica (independente de UV do SketchUp) para `MAT_ASFALTO` (`#34363A`, roughness ~`0,88`, agregado asfáltico), `MAT_CALCADA` (`#D8D6CF`, placas de `1,20 m × 1,20 m` com juntas de dilatação, roughness ~`0,85`) e `MAT_CANTEIRO` (base de solo orgânico escuro sob a vegetação).
+- Ajustado meio-fio consolidado (`#E2E0D8`, `0,15 m` × `alturaMeioFio`) em `js/roadEmbellishment.js`, recuo interno exato de `0,15 m` da guia em `js/grass.js` (`scatterMedianGrass`), rótulo **Canteiro central com vegetação** em `index.html` (`?dev=1`) e documentação em `LISTA_MATERIAIS_SKETCHUP.txt` / `GEMINI.md`.
+
+## V15 — 2026-12-09
+- Criados `js/roadEmbellishment.js` e submódulo `js/roadCrosswalks.js` com detecção case-insensitive de `MAT_ASFALTO`, `MAT_CALCADA` e `MAT_CANTEIRO`, meio-fio consolidado em `BufferGeometry` única (`#D8D6CF`, `roughness: 0.9`, `0,15 m` × `alturaMeioFio`) sobre arestas de borda livre e `InstancedMesh` de faixas de pedestres nas esquinas (`55°–125°`, recuo `1,6 m`, `0,40 m`/`0,40 m`/`3,0 m`, `+0,015 m` sobre o asfalto via raycast vertical).
+- Integrado `MAT_CANTEIRO` em `js/materials.js`, `js/grass.js` (`scatterMedianGrass` respeitando o recuo interno do meio-fio), `js/projectLoader.js`, `js/semanticProcessor.js`, `js/sceneController.js` e `app.js`, com limpeza completa em `onModelDisposed()` / `disposeObject3D()`.
+- Adicionados os controles **Urbanismo / Entorno** (`meioFioAtivo`, `alturaMeioFio`, `faixasPedestres`, `canteiroVivo`) em `js/state.js`, `js/devPanel.js`, `js/devSync.js` e `index.html`, além de atualizar `LISTA_MATERIAIS_SKETCHUP.txt` e `GEMINI.md`.
+
 ## V14 — 2026-12-07
 - Adicionado fallback de salvamento direto via GitHub REST API (`TiquinhoMafioso/portfolio-maquete`, branch `main`) no botão **Salvar no projeto** (`js/devTools.js`, `js/devSync.js`, `index.html`) quando `POST /api/save-config` estiver indisponível (ex.: GitHub Pages), buscando o `sha` atual de `Projetos/<pasta>/projeto.json` e enviando `PUT` em Base64 UTF-8.
 - Adicionado gerenciamento local do Personal Access Token (`localStorage.getItem('gh_portfolio_token')`) via `prompt()` automático e botão de configurar/trocar/limpar token no painel `?dev=1`, sem nunca gravar credenciais em arquivos do projeto.

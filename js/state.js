@@ -73,6 +73,12 @@
  * @property {number} escalaAnimais - Fator de escala dos animais.
  * @property {number} quantidadeAnimais - Quantidade alvo de animais simultâneos.
  * @property {boolean} vincularEscalaUrbana - Vincula escalas de carros, pedestres e animais no painel `?dev=1`.
+ * @property {boolean} meioFioAtivo - Ativa meio-fio automático nas bordas livres de `MAT_CALCADA` e `MAT_CANTEIRO`.
+ * @property {number} alturaMeioFio - Altura do meio-fio em metros (0.08–0.25, padrão 0.15).
+ * @property {boolean} faixasPedestres - Ativa faixas de pedestres automáticas nas esquinas.
+ * @property {boolean} canteiroVivo - Ativa grama/vegetação baixa procedural em `MAT_CANTEIRO`.
+ * @property {boolean} jardimChuvaPasseio - Ativa jardim de chuva central automático em `MAT_PASSEIO_URBANO`.
+ * @property {number} larguraJardimPasseio - Largura do canteiro central de jardim de chuva em % do corredor (20–45, padrão 32).
  * @property {boolean} grama - Ativa grama instanciada 3D em `MAT_GRAMA` / `MAT_GRAMA_PARQUE`.
  * @property {number} alturaGrama - Multiplicador de altura das lâminas de grama (0.35–1.8).
  * @property {number} densidadeGrama - Multiplicador de densidade da grama (0.4–1.0).
@@ -185,6 +191,12 @@ export const DEFAULT_PROJECT_CONFIG = Object.freeze({
   escalaAnimais: 1.0,
   quantidadeAnimais: 4,
   vincularEscalaUrbana: true,
+  meioFioAtivo: true,
+  alturaMeioFio: 0.15,
+  faixasPedestres: true,
+  canteiroVivo: true,
+  jardimChuvaPasseio: true,
+  larguraJardimPasseio: 32,
   grama: true,
   alturaGrama: 1.0,
   densidadeGrama: 1.0,

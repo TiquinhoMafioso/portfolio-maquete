@@ -35,6 +35,7 @@ export function createSemanticProcessor({
   contourSystem,
   lightingSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   solarSystem,
   audioEngine,
   getModelBounds,
@@ -67,6 +68,7 @@ export function createSemanticProcessor({
     activeDynamicState.waterMaterials.length = 0;
     lightingSystem.onModelDisposed();
     urbanLifeSystem.onModelDisposed();
+    roadEmbellishmentSystem?.onModelDisposed?.();
     activeDynamicState.smokeSystems.length = 0;
     activeDynamicState.soilCutMeshes.length = 0;
     activeDynamicState.trafficSystem = null;
@@ -91,7 +93,7 @@ export function createSemanticProcessor({
     audioEngine.onModelDisposed();
   }
 
-  function processSemanticModel(modelRoot, gltfScene, projectName) {
+  function processSemanticModel(modelRoot, gltfScene, projectName, detectedRoadMeshes = null) {
     clearDynamicSceneState();
     modelRoot.updateMatrixWorld(true);
 
@@ -177,6 +179,7 @@ export function createSemanticProcessor({
     const waterPreMeshes = [];
     const rockPreMeshes = [];
     const grassPreMeshes = [];
+    const medianPreMeshes = [];
     const pathPreMeshes = [];
     const trunkPreMeshes = [];
     const canopyPreMeshes = [];
@@ -192,7 +195,12 @@ export function createSemanticProcessor({
       if (tag === 'MAT_TERRENO') terrainPreMeshes.push(node);
       if (tag === 'MAT_AGUA') waterPreMeshes.push(node);
       if (tag === 'MAT_PEDRA' || tag === 'PEDRA_') rockPreMeshes.push(node);
-      if (tag === 'MAT_GRAMA' || tag === 'MAT_GRAMA_PARQUE') grassPreMeshes.push(node);
+      if (tag === 'MAT_GRAMA' || tag === 'MAT_GRAMA_PARQUE') {
+        grassPreMeshes.push(node);
+      }
+      if (tag === 'MAT_CANTEIRO') {
+        medianPreMeshes.push(node);
+      }
       if (tag === 'MAT_CAMINHO') pathPreMeshes.push(node);
       if (tag === 'MAT_TRONCO' || tag === 'MAT_TRONCO_CLARO' || tag === 'TRONCO_CLARO_') {
         trunkPreMeshes.push(node);
@@ -210,7 +218,7 @@ export function createSemanticProcessor({
 
     // Detect individual tree trunk ground-contact bases for automatic organic soil patches & grass thinning
     const treeSoilData =
-      grassPreMeshes.length > 0 && trunkPreMeshes.length > 0
+      (grassPreMeshes.length > 0 || medianPreMeshes.length > 0) && trunkPreMeshes.length > 0
         ? extractTreeBaseSoilData(trunkPreMeshes, canopyPreMeshes, modelBox, {
             emptyTreeBaseTexture: sharedTextures.emptyTreeBaseTexture,
             disposableTextures: activeDynamicState.disposableTextures,
@@ -290,6 +298,9 @@ export function createSemanticProcessor({
       terrainMeshes,
       asphaltMeshes,
       sidewalkMeshes,
+      medianMeshes = [],
+      promenadeMeshes = [],
+      rainGardenMeshes = [],
       canopyEntries,
       pineCanopyEntries,
       warmLightMeshes,
@@ -302,6 +313,7 @@ export function createSemanticProcessor({
     } = materialSystem.applySemanticMaterials({
       taggedMeshes,
       modelRoot,
+      modelScale: getActiveModelScale(),
       hydrology,
       waterBankData,
       pathData,
@@ -329,6 +341,9 @@ export function createSemanticProcessor({
       ...pathPreMeshes,
       ...asphaltMeshes,
       ...sidewalkMeshes,
+      ...medianMeshes,
+      ...promenadeMeshes,
+      ...rainGardenMeshes,
     ];
     let contourBaseY = modelBox.isEmpty() ? 0 : modelBox.min.y;
     if (contourRefMeshes.length > 0) {
@@ -343,7 +358,7 @@ export function createSemanticProcessor({
       grassMeshes,
       terrainMeshes,
       asphaltMeshes,
-      sidewalkMeshes,
+      sidewalkMeshes: [...sidewalkMeshes, ...promenadeMeshes],
       hydrology,
       waterBankData,
       parentGroup: modelRoot,
@@ -353,6 +368,88 @@ export function createSemanticProcessor({
       initialConfig: activeProjectConfig,
     });
     const { grassCount, tallClumpCount, flowerCount, fireflyCount = 0, flowerPatches } = grassResult;
+
+    // Pass 3.2: Procedural road embellishment (curbs, crosswalks, median grass, promenade edging & rain gardens)
+    const dedupMeshes = (a, b) => Array.from(new Set([...(a || []), ...(b || [])]));
+    const roadAsphalt = dedupMeshes(detectedRoadMeshes?.asphaltMeshes, asphaltMeshes);
+    const roadSidewalk = dedupMeshes(detectedRoadMeshes?.sidewalkMeshes, sidewalkMeshes);
+    const roadMedian = dedupMeshes(detectedRoadMeshes?.medianMeshes, medianMeshes);
+    const roadPromenade = dedupMeshes(detectedRoadMeshes?.promenadeMeshes, promenadeMeshes);
+    const roadRainGarden = dedupMeshes(detectedRoadMeshes?.rainGardenMeshes, rainGardenMeshes);
+    const roadSiteBox = effectiveWaterCutBox.clone();
+    for (const rm of [...roadAsphalt, ...roadSidewalk, ...roadMedian, ...roadPromenade, ...roadRainGarden]) {
+      roadSiteBox.expandByObject(rm);
+    }
+    const modelScaleNow = getActiveModelScale();
+    const autoRainGardenMat =
+      roadPromenade.length > 0 ? materialSystem.createRainGardenMaterial(modelScaleNow, true) : null;
+    const roadEmbellishStats = roadEmbellishmentSystem
+      ? roadEmbellishmentSystem.buildForModel({
+          asphaltMeshes: roadAsphalt,
+          sidewalkMeshes: roadSidewalk,
+          medianMeshes: roadMedian,
+          promenadeMeshes: roadPromenade,
+          rainGardenMeshes: roadRainGarden,
+          siteBox: roadSiteBox.isEmpty() ? modelBox : roadSiteBox,
+          modelScale: modelScaleNow,
+          parentGroup: modelRoot,
+          initialConfig: activeProjectConfig,
+          rainGardenMaterial: autoRainGardenMat,
+          onAutoRainGardenChanged: ({ bedMeshes, borderEdges, config }) => {
+            grassSystem.scatterAutoRainGarden({
+              meshes: bedMeshes,
+              borderEdges,
+              modelScale: modelScaleNow,
+              parentGroup: modelRoot,
+              treeSoilData,
+              initialConfig: config || getActiveProjectConfig(),
+            });
+          },
+        })
+      : {
+          curbEdgeCount: 0,
+          crossingCount: 0,
+          stripeCount: 0,
+          medianEdges: [],
+          promenadeEdgeCount: 0,
+          manualRainGardenEdges: [],
+          autoRainGardenIslands: 0,
+          autoRainGardenBedMeshes: [],
+          autoRainGardenBorderEdges: [],
+        };
+    const medianGrassCount =
+      roadMedian.length > 0
+        ? grassSystem.scatterMedianGrass({
+            medianMeshes: roadMedian,
+            curbEdges: roadEmbellishStats.medianEdges,
+            modelScale: modelScaleNow,
+            parentGroup: modelRoot,
+            treeSoilData,
+            initialConfig: activeProjectConfig,
+          })
+        : 0;
+    const manualRainGardenVegCount =
+      roadRainGarden.length > 0
+        ? grassSystem.scatterManualRainGarden({
+            meshes: roadRainGarden,
+            borderEdges: roadEmbellishStats.manualRainGardenEdges,
+            modelScale: modelScaleNow,
+            parentGroup: modelRoot,
+            treeSoilData,
+            initialConfig: activeProjectConfig,
+          })
+        : 0;
+    const autoRainGardenVegCount =
+      roadEmbellishStats.autoRainGardenBedMeshes?.length > 0
+        ? grassSystem.scatterAutoRainGarden({
+            meshes: roadEmbellishStats.autoRainGardenBedMeshes,
+            borderEdges: roadEmbellishStats.autoRainGardenBorderEdges,
+            modelScale: modelScaleNow,
+            parentGroup: modelRoot,
+            treeSoilData,
+            initialConfig: activeProjectConfig,
+          })
+        : 0;
     const butterflySystem = createButterflySystem(flowerPatches, modelRoot, {
       getModelRadius: () => getModelBounds().radius,
       getInitialElevationDeg: () => solarSystem.getLastElevationDeg(),
@@ -396,7 +493,7 @@ export function createSemanticProcessor({
       routeNodes,
       asphaltMeshes,
       pedRouteNodes,
-      sidewalkMeshes,
+      sidewalkMeshes: [...sidewalkMeshes, ...promenadeMeshes],
       pathPreMeshes,
       pathData,
       parkGrassMeshes,
@@ -457,7 +554,7 @@ export function createSemanticProcessor({
         ? sampleWorldAnchorPointsFromMeshes(roadAnchorTargets, 48)
         : { points: [], boxes: [] };
 
-    const pathAnchorTargets = [...pathPreMeshes, ...sidewalkMeshes];
+    const pathAnchorTargets = [...pathPreMeshes, ...sidewalkMeshes, ...promenadeMeshes];
     const pathAnchors =
       pathAnchorTargets.length > 0
         ? sampleWorldAnchorPointsFromMeshes(pathAnchorTargets, 48)
@@ -557,6 +654,18 @@ export function createSemanticProcessor({
       if (animalSystem) {
         console.info(
           `Animais (${animalSystem.sourceMode}): até ${animalSystem.maxCount} animais estilizados em ${animalSystem.routeCount} trecho(s).`
+        );
+      }
+      if (
+        roadEmbellishStats.curbEdgeCount > 0 ||
+        roadEmbellishStats.stripeCount > 0 ||
+        medianGrassCount > 0 ||
+        roadEmbellishStats.promenadeEdgeCount > 0 ||
+        manualRainGardenVegCount > 0 ||
+        autoRainGardenVegCount > 0
+      ) {
+        console.info(
+          `Embelezamento viário (js/roadEmbellishment.js): ${roadEmbellishStats.curbEdgeCount} aresta(s) de meio-fio | ${roadEmbellishStats.crossingCount} travessia(s) (${roadEmbellishStats.stripeCount} faixas) | ${medianGrassCount} tufos em MAT_CANTEIRO | ${roadEmbellishStats.promenadeEdgeCount} aresta(s) de guia nivelada | ${roadEmbellishStats.autoRainGardenIslands} ilha(s) de jardim de chuva central (${autoRainGardenVegCount} veg. auto + ${manualRainGardenVegCount} veg. manual).`
         );
       }
       if (detectedNorthDeg !== null) {

@@ -16,8 +16,14 @@ Visualizador arquitetônico 3D em Three.js com **ES Modules nativos** (sem bundl
 | `js/lighting.js` | Ativo | Iluminação noturna (`MAT_LUZ_*`/`LUZ_`), clusterização 3D, halos ópticos, `PointLight`s e clareza de vidro |
 | `js/scaleFigures.js` | Ativo | Escalas humanas, tutores/cães, gatos, ciclistas e lazer em parque (croqui/nanquim, billboarding Y) |
 | `js/urbanLife.js` | Ativo | Rotas (`MAT_ASFALTO`/`CALCADA`/`CAMINHO`, `ROTA_*`), tráfego, pedestres, animais e orquestração de parque |
+| `js/roadEmbellishment.js` | Ativo | Embelezamento viário procedural: detecção `MAT_ASFALTO`/`CALCADA`/`CANTEIRO`/`PASSEIO_URBANO`/`JARDIM_CHUVA` e ciclo de vida |
+| `js/roadCrosswalks.js` | Ativo | Submódulo viário: extração/encadeamento de bordas livres, detecção de esquinas (`55°–125°`) e `InstancedMesh` de faixas |
+| `js/rainGardenPromenade.js` | Ativo | Submódulo viário: guia nivelada (`0,03×0,10 m`), contenção e jardim de chuva central automático em `MAT_PASSEIO_URBANO` |
+| `js/rainGardenVegetation.js` | Ativo | Submódulo de `js/grass.js`: vegetação densa de biorretenção (gramíneas altas, folhagens em roseta e pontos floridos) |
 | `js/water.js` | Ativo | Água cristalina (`MAT_AGUA`), corte de diorama (menisco/god rays/bolhas), ripples e splash |
-| `js/textures.js` | Ativo | Fachada de texturas procedurais Canvas 2D (backdrop, rocha, corte de solo, asfalto, calçada e bundle compartilhado) |
+| `js/textures.js` | Ativo | Fachada de texturas procedurais Canvas 2D (backdrop, rocha, corte de solo e bundle compartilhado) |
+| `js/roadTextures.js` | Ativo | Texturas PBR 1024×1024 seamless viárias (`MAT_ASFALTO`, `MAT_CALCADA`, `MAT_CANTEIRO`, `MAT_PASSEIO_URBANO`, `MAT_JARDIM_CHUVA`) |
+| `js/urbanPromenadeShaders.js` | Ativo | Shaders PBR triplanares métricos de passeio intertravado (`MAT_PASSEIO_URBANO`) e substrato drenante (`MAT_JARDIM_CHUVA`) |
 | `js/organicTextures.js` | Ativo | Ruído orgânico JS e texturas procedurais de cascas, terreno, trilhas, fumaça e folhagens cutout |
 | `js/materials.js` | Ativo | Fachada do mapeamento semântico SketchUp → Three.js (`MAT_*`, prefixos, corte de solo, `dispose`) |
 | `js/archMaterials.js` | Ativo | Materiais arquitetônicos PBR (`MAT_MADEIRA_RIPADO` / `MAT_LAMINADO`: texturas 1024×1024 seamless, UVs métricas e `dispose`) |

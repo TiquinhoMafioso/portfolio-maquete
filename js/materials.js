@@ -16,9 +16,14 @@ import {
   createRockMaterial as createRockMaterialRaw,
   createAsphaltMaterial as createAsphaltMaterialRaw,
   createSidewalkMaterial as createSidewalkMaterialRaw,
+  createMedianSoilMaterial as createMedianSoilMaterialRaw,
   createPathMaterial as createPathMaterialRaw,
   createClayPathMaterial as createClayPathMaterialRaw,
 } from './surfaceShaders.js';
+import {
+  createUrbanPromenadeMaterial as createUrbanPromenadeMaterialRaw,
+  createRainGardenMaterial as createRainGardenMaterialRaw,
+} from './urbanPromenadeShaders.js';
 import {
   attachWindShader as attachWindShaderRaw,
   createDarkBarkMaterial as createDarkBarkMaterialRaw,
@@ -82,7 +87,10 @@ export function detectSemanticTag(node, stopAt) {
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CORTE_SOLO'))) return 'MAT_CORTE_SOLO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_AGUA'))) return 'MAT_AGUA';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_ASFALTO'))) return 'MAT_ASFALTO';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_PASSEIO_URBANO'))) return 'MAT_PASSEIO_URBANO';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_JARDIM_CHUVA'))) return 'MAT_JARDIM_CHUVA';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CALCADA'))) return 'MAT_CALCADA';
+  if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CANTEIRO'))) return 'MAT_CANTEIRO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_CAMINHO'))) return 'MAT_CAMINHO';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA_PARQUE'))) return 'MAT_GRAMA_PARQUE';
   if (matNames.some((n) => matchesMaterialTag(n, 'MAT_GRAMA'))) return 'MAT_GRAMA';
@@ -232,14 +240,7 @@ export function createMaterialSystem({
     attachWindShaderRaw(material, options, sharedAnimUniforms);
   }
 
-  function createSeamlessGroundMaterial(
-    sourceMat,
-    role,
-    hydro,
-    palette,
-    treeSoilData = null,
-    waterBankData = null
-  ) {
+  function createSeamlessGroundMaterial(sourceMat, role, hydro, palette, treeSoilData = null, waterBankData = null) {
     return trackModelMaterial(
       createSeamlessGroundMaterialRaw(sourceMat, role, hydro, palette, treeSoilData, waterBankData, {
         terrainTextures: textures.terrainTextures,
@@ -254,35 +255,51 @@ export function createMaterialSystem({
 
   function createRockMaterial(hydro) {
     return trackModelMaterial(
-      createRockMaterialRaw(hydro, {
-        rockTextures: textures.rockTextures,
-        emptyHydrologyTexture: textures.emptyHydrologyTexture,
-      })
+      createRockMaterialRaw(hydro, { rockTextures: textures.rockTextures, emptyHydrologyTexture: textures.emptyHydrologyTexture })
     );
   }
 
   function createSoilCutGeologicalMaterial(cutMinY, refCutHeight) {
     return trackModelMaterial(
-      createSoilCutGeologicalMaterialRaw(cutMinY, refCutHeight, {
-        soilCutTextures: textures.soilCutTextures,
+      createSoilCutGeologicalMaterialRaw(cutMinY, refCutHeight, { soilCutTextures: textures.soilCutTextures })
+    );
+  }
+
+  function createAsphaltMaterial(roadAxis2D = null, modelScale = 1.0) {
+    return trackModelMaterial(
+      createAsphaltMaterialRaw(roadAxis2D, { asphaltTextures: textures.asphaltTextures, contourSystem, modelScale })
+    );
+  }
+
+  function createSidewalkMaterial(modelScale = 1.0) {
+    return trackModelMaterial(
+      createSidewalkMaterialRaw({ sidewalkTextures: textures.sidewalkTextures, contourSystem, modelScale })
+    );
+  }
+
+  function createMedianSoilMaterial(modelScale = 1.0) {
+    return trackModelMaterial(
+      createMedianSoilMaterialRaw({ medianSoilTextures: textures.medianSoilTextures, contourSystem, modelScale })
+    );
+  }
+
+  function createUrbanPromenadeMaterial(modelScale = 1.0) {
+    return trackModelMaterial(
+      createUrbanPromenadeMaterialRaw({
+        urbanPromenadeTextures: textures.urbanPromenadeTextures,
+        contourSystem,
+        modelScale,
       })
     );
   }
 
-  function createAsphaltMaterial(roadAxis2D = null) {
+  function createRainGardenMaterial(modelScale = 1.0, polygonOffset = false) {
     return trackModelMaterial(
-      createAsphaltMaterialRaw(roadAxis2D, {
-        asphaltTextures: textures.asphaltTextures,
+      createRainGardenMaterialRaw({
+        rainGardenTextures: textures.rainGardenTextures,
         contourSystem,
-      })
-    );
-  }
-
-  function createSidewalkMaterial() {
-    return trackModelMaterial(
-      createSidewalkMaterialRaw({
-        sidewalkTextures: textures.sidewalkTextures,
-        contourSystem,
+        modelScale,
+        polygonOffset,
       })
     );
   }
@@ -300,35 +317,21 @@ export function createMaterialSystem({
 
   function createClayPathMaterial(pathData) {
     return trackModelMaterial(
-      createClayPathMaterialRaw(pathData, {
-        emptyHydrologyTexture: textures.emptyHydrologyTexture,
-        contourSystem,
-      })
+      createClayPathMaterialRaw(pathData, { emptyHydrologyTexture: textures.emptyHydrologyTexture, contourSystem })
     );
   }
 
   function createDarkBarkMaterial(baseY, heightSpan) {
-    return trackModelMaterial(
-      createDarkBarkMaterialRaw(baseY, heightSpan, {
-        barkTextures: textures.barkTextures,
-      })
-    );
+    return trackModelMaterial(createDarkBarkMaterialRaw(baseY, heightSpan, { barkTextures: textures.barkTextures }));
   }
 
   function createLightBarkMaterial(baseY, heightSpan) {
-    return trackModelMaterial(
-      createLightBarkMaterialRaw(baseY, heightSpan, {
-        lightBarkTextures: textures.lightBarkTextures,
-      })
-    );
+    return trackModelMaterial(createLightBarkMaterialRaw(baseY, heightSpan, { lightBarkTextures: textures.lightBarkTextures }));
   }
 
   function createCanopyFoliageMaterial() {
     const mat = trackModelMaterial(
-      createCanopyFoliageMaterialRaw({
-        foliageClusterTexture: textures.foliageClusterTexture,
-        sharedAnimUniforms,
-      })
+      createCanopyFoliageMaterialRaw({ foliageClusterTexture: textures.foliageClusterTexture, sharedAnimUniforms })
     );
     if (mat.userData?.customDepthMaterial) trackModelMaterial(mat.userData.customDepthMaterial);
     return mat;
@@ -336,10 +339,7 @@ export function createMaterialSystem({
 
   function createPineCanopyMaterial() {
     const mat = trackModelMaterial(
-      createPineCanopyMaterialRaw({
-        pineFrondTexture: textures.pineFrondTexture,
-        sharedAnimUniforms,
-      })
+      createPineCanopyMaterialRaw({ pineFrondTexture: textures.pineFrondTexture, sharedAnimUniforms })
     );
     if (mat.userData?.customDepthMaterial) trackModelMaterial(mat.userData.customDepthMaterial);
     return mat;
@@ -378,6 +378,7 @@ export function createMaterialSystem({
   function applySemanticMaterials({
     taggedMeshes,
     modelRoot,
+    modelScale = 1.0,
     hydrology,
     waterBankData,
     pathData,
@@ -395,6 +396,9 @@ export function createMaterialSystem({
     const terrainMeshes = [];
     const asphaltMeshes = [];
     const sidewalkMeshes = [];
+    const medianMeshes = [];
+    const promenadeMeshes = [];
+    const rainGardenMeshes = [];
     const canopyEntries = [];
     const pineCanopyEntries = [];
     const warmLightMeshes = [];
@@ -414,7 +418,7 @@ export function createMaterialSystem({
         case 'MAT_ASFALTO': {
           const roadPts = collectMeshWorldVertices(node, true);
           const roadPca = computePrincipalAxisXZ(roadPts);
-          const asphaltMat = createAsphaltMaterial(roadPca.axis);
+          const asphaltMat = createAsphaltMaterial(roadPca.axis, modelScale);
           node.material = asphaltMat;
           node.userData.originalMaterial = asphaltMat;
           node.userData.semanticTag = tag;
@@ -425,8 +429,34 @@ export function createMaterialSystem({
           break;
         }
 
+        case 'MAT_PASSEIO_URBANO': {
+          const promMat = createUrbanPromenadeMaterial(modelScale);
+          node.material = promMat;
+          node.userData.originalMaterial = promMat;
+          node.userData.semanticTag = tag;
+          node.userData.isUrbanPromenade = true;
+          node.userData.isContourGround = true;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          promenadeMeshes.push(node);
+          break;
+        }
+
+        case 'MAT_JARDIM_CHUVA': {
+          const rgMat = createRainGardenMaterial(modelScale, false);
+          node.material = rgMat;
+          node.userData.originalMaterial = rgMat;
+          node.userData.semanticTag = tag;
+          node.userData.isRainGarden = true;
+          node.userData.isContourGround = true;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          rainGardenMeshes.push(node);
+          break;
+        }
+
         case 'MAT_CALCADA': {
-          const sidewalkMat = createSidewalkMaterial();
+          const sidewalkMat = createSidewalkMaterial(modelScale);
           node.material = sidewalkMat;
           node.userData.originalMaterial = sidewalkMat;
           node.userData.semanticTag = tag;
@@ -434,6 +464,19 @@ export function createMaterialSystem({
           node.castShadow = true;
           node.receiveShadow = true;
           sidewalkMeshes.push(node);
+          break;
+        }
+
+        case 'MAT_CANTEIRO': {
+          const medianMat = createMedianSoilMaterial(modelScale);
+          node.material = medianMat;
+          node.userData.originalMaterial = medianMat;
+          node.userData.semanticTag = tag;
+          node.userData.isContourGround = true;
+          node.userData.isMedian = true;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          medianMeshes.push(node);
           break;
         }
 
@@ -632,53 +675,23 @@ export function createMaterialSystem({
     }
 
     return {
-      grassMeshes,
-      parkGrassMeshes,
-      terrainMeshes,
-      asphaltMeshes,
-      sidewalkMeshes,
-      canopyEntries,
-      pineCanopyEntries,
-      warmLightMeshes,
-      coolLightMeshes,
-      waterMaterials,
-      waterMeshes,
-      soilCutMeshes,
-      baseCanopyMeshes,
-      smokeSystems,
+      grassMeshes, parkGrassMeshes, terrainMeshes, asphaltMeshes, sidewalkMeshes, medianMeshes,
+      promenadeMeshes, rainGardenMeshes, canopyEntries, pineCanopyEntries, warmLightMeshes,
+      coolLightMeshes, waterMaterials, waterMeshes, soilCutMeshes, baseCanopyMeshes, smokeSystems,
     };
   }
 
   function applyClayModeToModel(modelGroup, { isClayMode, showGrass, copasProcedurais }) {
-    applyClayModeToModelRaw(modelGroup, {
-      isClayMode,
-      showGrass,
-      copasProcedurais,
-      shared,
-      waterSystem,
-    });
+    applyClayModeToModelRaw(modelGroup, { isClayMode, showGrass, copasProcedurais, shared, waterSystem });
   }
 
   return {
-    shared,
-    trackModelMaterial,
-    disposeMaterialSafe,
-    onModelDisposed,
-    attachWindShader,
-    createSeamlessGroundMaterial,
-    createRockMaterial,
-    createSoilCutGeologicalMaterial,
-    createAsphaltMaterial,
-    createSidewalkMaterial,
-    createPathMaterial,
-    createClayPathMaterial,
-    createDarkBarkMaterial,
-    createLightBarkMaterial,
-    createCanopyFoliageMaterial,
-    createPineCanopyMaterial,
-    prepareSoilCutForModel,
-    applySoilCutMode,
-    applySemanticMaterials,
-    applyClayModeToModel,
+    shared, trackModelMaterial, disposeMaterialSafe, onModelDisposed, attachWindShader,
+    createSeamlessGroundMaterial, createRockMaterial, createSoilCutGeologicalMaterial,
+    createAsphaltMaterial, createSidewalkMaterial, createMedianSoilMaterial,
+    createUrbanPromenadeMaterial, createRainGardenMaterial, createPathMaterial,
+    createClayPathMaterial, createDarkBarkMaterial, createLightBarkMaterial,
+    createCanopyFoliageMaterial, createPineCanopyMaterial, prepareSoilCutForModel,
+    applySoilCutMode, applySemanticMaterials, applyClayModeToModel,
   };
 }

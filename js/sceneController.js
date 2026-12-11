@@ -25,6 +25,7 @@ export function createSceneController({
   lightingSystem,
   waterSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   solarSystem,
   audioEngine,
   cameraViewManager,
@@ -68,6 +69,11 @@ export function createSceneController({
     if (sharedAnimUniforms?.uLeafDensity) {
       sharedAnimUniforms.uLeafDensity.value = state.activeProjectConfig.densidadeFolhas;
     }
+  }
+
+  function syncRoadEmbellishment() {
+    roadEmbellishmentSystem?.applyConfig(state.activeProjectConfig);
+    syncGrassAndFlowersVisibility();
   }
 
   function applySoilCutMode() {
@@ -189,6 +195,7 @@ export function createSceneController({
     try {
       syncGrassAndFlowersVisibility();
       syncLeafDensity();
+      roadEmbellishmentSystem?.applyConfig(cfg);
       const qualityPreset = qualityController.getPreset();
       activeDynamicState.butterflySystem?.update(
         0,
@@ -320,6 +327,7 @@ export function createSceneController({
     updateNightLights,
     syncGrassAndFlowersVisibility,
     syncLeafDensity,
+    syncRoadEmbellishment,
     applySoilCutMode,
     toggleSoilCutMode,
     applyTrafficMode,

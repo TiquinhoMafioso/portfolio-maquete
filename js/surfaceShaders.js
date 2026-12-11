@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { GLSL_TRIPLANAR_HELPERS } from './groundShaders.js';
+import {
+  ASPHALT_TILE_SIZE_M,
+  SIDEWALK_TILE_SIZE_M,
+  MEDIAN_SOIL_TILE_SIZE_M,
+} from './roadTextures.js';
 
 // ============================================================================
 // Surface, Rock & Paving World-Space Shaders (js/surfaceShaders.js)
-// MAT_PEDRA / PEDRA_, MAT_ASFALTO, MAT_CALCADA and MAT_CAMINHO (+ clay trail)
+// MAT_PEDRA / PEDRA_, MAT_ASFALTO, MAT_CALCADA, MAT_CANTEIRO and MAT_CAMINHO
 // ============================================================================
 
 // Watertight organic vertex displacement for MAT_PEDRA / PEDRA_
@@ -150,12 +155,19 @@ export function createRockMaterial(hydro, { rockTextures, emptyHydrologyTexture 
   return mat;
 }
 
-// World-space triplanar urban Asphalt material (matte mineral grain, subtle tire-wear & zero stretching)
-export function createAsphaltMaterial(roadAxis2D = null, { asphaltTextures, contourSystem }) {
+// World-space triplanar urban Asphalt material (#34363A, roughness ~0.88, metric aggregate relief)
+export function createAsphaltMaterial(
+  roadAxis2D = null,
+  { asphaltTextures, contourSystem, modelScale = 1.0 }
+) {
   const axis = roadAxis2D ? roadAxis2D.clone().normalize() : new THREE.Vector2(1, 0);
+  const safeScale = Math.max(Number(modelScale) || 1.0, 1e-4);
+  const triScale = 1.0 / (ASPHALT_TILE_SIZE_M * safeScale);
+  const invMeter = 1.0 / safeScale;
+
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.9,
+    roughness: 0.88,
     metalness: 0.02,
     envMapIntensity: 0.24,
   });
@@ -165,6 +177,8 @@ export function createAsphaltMaterial(roadAxis2D = null, { asphaltTextures, cont
     shader.uniforms.uAsphaltBump = { value: asphaltTextures.bumpMap };
     shader.uniforms.uAsphaltRough = { value: asphaltTextures.roughnessMap };
     shader.uniforms.uRoadAxis = { value: axis };
+    shader.uniforms.uAsphaltScale = { value: triScale };
+    shader.uniforms.uAsphaltInvMeter = { value: invMeter };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -195,6 +209,8 @@ export function createAsphaltMaterial(roadAxis2D = null, { asphaltTextures, cont
         uniform sampler2D uAsphaltBump;
         uniform sampler2D uAsphaltRough;
         uniform vec2 uRoadAxis;
+        uniform float uAsphaltScale;
+        uniform float uAsphaltInvMeter;
         varying vec3 vAsphaltWorldPos;
         varying vec3 vAsphaltWorldNormal;`
       )
@@ -203,55 +219,62 @@ export function createAsphaltMaterial(roadAxis2D = null, { asphaltTextures, cont
         `#include <color_fragment>
         vec3 asphN = normalize( vAsphaltWorldNormal );
         float asphUp = smoothstep( 0.45, 0.85, abs( asphN.y ) );
-        vec3 asphTex = sampleTriplanarRGB( uAsphaltMap, vAsphaltWorldPos, asphN, 1.25 );
-        float asphMacro = fbm2D( vAsphaltWorldPos.xz * 0.42 + vec2( 5.3, 11.7 ) );
-        float asphPatch = fbm2D( vAsphaltWorldPos.xz * 1.45 + vec2( 23.1, 3.8 ) );
+        vec2 asphMeterXZ = vAsphaltWorldPos.xz * uAsphaltInvMeter;
+        vec3 asphTex = sampleTriplanarRGB( uAsphaltMap, vAsphaltWorldPos, asphN, uAsphaltScale );
+        float asphMacro = fbm2D( asphMeterXZ * 0.14 + vec2( 5.3, 11.7 ) );
+        float asphPatch = fbm2D( asphMeterXZ * 0.48 + vec2( 23.1, 3.8 ) );
 
         // Subtle longitudinal tire-wear tracks aligned to detected road direction
         vec2 roadPerp = vec2( -uRoadAxis.y, uRoadAxis.x );
-        float alongRoad = dot( vAsphaltWorldPos.xz, uRoadAxis );
-        float acrossRoad = dot( vAsphaltWorldPos.xz, roadPerp );
-        float wearWave = pow( 0.5 + 0.5 * sin( acrossRoad * 9.5 + fbm2D( vec2( alongRoad * 0.28, acrossRoad * 0.6 ) ) * 1.4 ), 3.0 );
-        float wearMod = smoothstep( 0.25, 0.82, fbm2D( vec2( alongRoad * 0.22, acrossRoad * 1.15 ) ) );
+        float alongRoad = dot( asphMeterXZ, uRoadAxis );
+        float acrossRoad = dot( asphMeterXZ, roadPerp );
+        float wearWave = pow( 0.5 + 0.5 * sin( acrossRoad * 3.1 + fbm2D( vec2( alongRoad * 0.10, acrossRoad * 0.22 ) ) * 1.2 ), 3.0 );
+        float wearMod = smoothstep( 0.28, 0.84, fbm2D( vec2( alongRoad * 0.08, acrossRoad * 0.36 ) ) );
         float tireWear = wearWave * wearMod * asphUp;
 
-        vec3 asphCol = asphTex * mix( 0.9, 1.1, asphMacro );
-        asphCol *= mix( 1.0, 0.93, tireWear * 0.72 );
-        asphCol += vec3( 0.015, 0.015, 0.017 ) * ( asphPatch - 0.5 );
+        vec3 asphCol = asphTex * mix( 0.94, 1.06, asphMacro );
+        asphCol *= mix( 1.0, 0.94, tireWear * 0.65 );
+        asphCol += vec3( 0.008, 0.008, 0.009 ) * ( asphPatch - 0.5 );
         diffuseColor.rgb *= asphCol;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float asphR = sampleTriplanarR( uAsphaltRough, vAsphaltWorldPos, asphN, 1.25 );
-        roughnessFactor = clamp( asphR * mix( 0.95, 1.03, asphMacro ) - tireWear * 0.14, 0.68, 0.96 );`
+        float asphR = sampleTriplanarR( uAsphaltRough, vAsphaltWorldPos, asphN, uAsphaltScale );
+        roughnessFactor = clamp( asphR * mix( 0.97, 1.03, asphMacro ) - tireWear * 0.08, 0.78, 0.96 );`
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        float asphBumpH = sampleTriplanarR( uAsphaltBump, vAsphaltWorldPos, asphN, 1.45 );
-        normal = applyTriplanarBump( -vViewPosition, normal, asphBumpH, 0.026 );`
+        float asphBumpH = sampleTriplanarR( uAsphaltBump, vAsphaltWorldPos, asphN, uAsphaltScale );
+        normal = applyTriplanarBump( -vViewPosition, normal, asphBumpH, 0.022 );`
       );
   };
-  mat.customProgramCacheKey = () => 'world-urban-asphalt-v1';
+  mat.customProgramCacheKey = () => 'world-urban-asphalt-v2';
   contourSystem.attachToMaterial(mat);
   mat.needsUpdate = true;
   return mat;
 }
 
-// World-space triplanar light Concrete / Interlocking Sidewalk Pavers (no stretching, crisp joints)
-export function createSidewalkMaterial({ sidewalkTextures, contourSystem }) {
+// World-space triplanar light architectural Concrete Sidewalk (#D8D6CF, 1.20 m x 1.20 m slabs, roughness ~0.85)
+export function createSidewalkMaterial({ sidewalkTextures, contourSystem, modelScale = 1.0 }) {
+  const safeScale = Math.max(Number(modelScale) || 1.0, 1e-4);
+  const triScale = 1.0 / (SIDEWALK_TILE_SIZE_M * safeScale);
+  const invMeter = 1.0 / safeScale;
+
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.86,
+    roughness: 0.85,
     metalness: 0.0,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.26,
   });
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSidewalkMap = { value: sidewalkTextures.map };
     shader.uniforms.uSidewalkBump = { value: sidewalkTextures.bumpMap };
     shader.uniforms.uSidewalkRough = { value: sidewalkTextures.roughnessMap };
+    shader.uniforms.uSidewalkScale = { value: triScale };
+    shader.uniforms.uSidewalkInvMeter = { value: invMeter };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -281,6 +304,8 @@ export function createSidewalkMaterial({ sidewalkTextures, contourSystem }) {
         uniform sampler2D uSidewalkMap;
         uniform sampler2D uSidewalkBump;
         uniform sampler2D uSidewalkRough;
+        uniform float uSidewalkScale;
+        uniform float uSidewalkInvMeter;
         varying vec3 vSidewalkWorldPos;
         varying vec3 vSidewalkWorldNormal;`
       )
@@ -288,24 +313,104 @@ export function createSidewalkMaterial({ sidewalkTextures, contourSystem }) {
         '#include <color_fragment>',
         `#include <color_fragment>
         vec3 swN = normalize( vSidewalkWorldNormal );
-        vec3 swTex = sampleTriplanarRGB( uSidewalkMap, vSidewalkWorldPos, swN, 1.38 );
-        float swWeather = fbm2D( vSidewalkWorldPos.xz * 0.62 + vec2( 14.2, 7.9 ) );
-        diffuseColor.rgb *= swTex * mix( 0.94, 1.05, swWeather );`
+        vec3 swTex = sampleTriplanarRGB( uSidewalkMap, vSidewalkWorldPos, swN, uSidewalkScale );
+        float swWeather = fbm2D( vSidewalkWorldPos.xz * uSidewalkInvMeter * 0.20 + vec2( 14.2, 7.9 ) );
+        diffuseColor.rgb *= swTex * mix( 0.96, 1.03, swWeather );`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float swR = sampleTriplanarR( uSidewalkRough, vSidewalkWorldPos, swN, 1.38 );
-        roughnessFactor = clamp( swR * mix( 0.96, 1.04, swWeather ), 0.76, 0.97 );`
+        float swR = sampleTriplanarR( uSidewalkRough, vSidewalkWorldPos, swN, uSidewalkScale );
+        roughnessFactor = clamp( swR * mix( 0.97, 1.03, swWeather ), 0.78, 0.96 );`
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        float swBumpH = sampleTriplanarR( uSidewalkBump, vSidewalkWorldPos, swN, 1.38 );
-        normal = applyTriplanarBump( -vViewPosition, normal, swBumpH, 0.022 );`
+        float swBumpH = sampleTriplanarR( uSidewalkBump, vSidewalkWorldPos, swN, uSidewalkScale );
+        normal = applyTriplanarBump( -vViewPosition, normal, swBumpH, 0.020 );`
       );
   };
-  mat.customProgramCacheKey = () => 'world-urban-sidewalk-v1';
+  mat.customProgramCacheKey = () => 'world-urban-sidewalk-v2';
+  contourSystem.attachToMaterial(mat);
+  mat.needsUpdate = true;
+  return mat;
+}
+
+// World-space triplanar dark organic soil / humus base for MAT_CANTEIRO under procedural median grass
+export function createMedianSoilMaterial({ medianSoilTextures, contourSystem, modelScale = 1.0 }) {
+  const safeScale = Math.max(Number(modelScale) || 1.0, 1e-4);
+  const triScale = 1.0 / (MEDIAN_SOIL_TILE_SIZE_M * safeScale);
+  const invMeter = 1.0 / safeScale;
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.92,
+    metalness: 0.0,
+    envMapIntensity: 0.22,
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uMedianSoilMap = { value: medianSoilTextures.map };
+    shader.uniforms.uMedianSoilBump = { value: medianSoilTextures.bumpMap };
+    shader.uniforms.uMedianSoilRough = { value: medianSoilTextures.roughnessMap };
+    shader.uniforms.uMedianSoilScale = { value: triScale };
+    shader.uniforms.uMedianSoilInvMeter = { value: invMeter };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vMedianWorldPos;
+        varying vec3 vMedianWorldNormal;`
+      )
+      .replace(
+        '#include <project_vertex>',
+        `vec4 wPosMd = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          wPosMd = instanceMatrix * wPosMd;
+        #endif
+        wPosMd = modelMatrix * wPosMd;
+        vMedianWorldPos = wPosMd.xyz;
+        vMedianWorldNormal = normalize( mat3( modelMatrix ) * objectNormal );
+        vec4 mvPosition = viewMatrix * wPosMd;
+        gl_Position = projectionMatrix * mvPosition;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        ${GLSL_TRIPLANAR_HELPERS}
+        uniform sampler2D uMedianSoilMap;
+        uniform sampler2D uMedianSoilBump;
+        uniform sampler2D uMedianSoilRough;
+        uniform float uMedianSoilScale;
+        uniform float uMedianSoilInvMeter;
+        varying vec3 vMedianWorldPos;
+        varying vec3 vMedianWorldNormal;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        vec3 mdN = normalize( vMedianWorldNormal );
+        vec3 mdTex = sampleTriplanarRGB( uMedianSoilMap, vMedianWorldPos, mdN, uMedianSoilScale );
+        float mdMoist = fbm2D( vMedianWorldPos.xz * uMedianSoilInvMeter * 0.34 + vec2( 8.7, -4.1 ) );
+        diffuseColor.rgb *= mdTex * mix( 0.86, 1.12, mdMoist );`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float mdR = sampleTriplanarR( uMedianSoilRough, vMedianWorldPos, mdN, uMedianSoilScale );
+        roughnessFactor = clamp( mdR * mix( 0.95, 1.04, mdMoist ), 0.84, 0.98 );`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        float mdBumpH = sampleTriplanarR( uMedianSoilBump, vMedianWorldPos, mdN, uMedianSoilScale );
+        normal = applyTriplanarBump( -vViewPosition, normal, mdBumpH, 0.030 );`
+      );
+  };
+  mat.customProgramCacheKey = () => 'world-urban-median-soil-v1';
   contourSystem.attachToMaterial(mat);
   mat.needsUpdate = true;
   return mat;

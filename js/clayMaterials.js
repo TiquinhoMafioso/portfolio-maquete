@@ -372,8 +372,10 @@ export function applyClayModeToModel(
         node.material = waterSystem.whiteWaterMaterial;
       } else if (node.userData.isAsphalt) {
         node.material = shared.whiteAsphaltMaterial;
-      } else if (node.userData.isSidewalk) {
+      } else if (node.userData.isSidewalk || node.userData.isUrbanPromenade) {
         node.material = shared.whiteSidewalkMaterial;
+      } else if (node.userData.isRainGarden) {
+        node.material = shared.whiteGroundMaterial;
       } else if (node.userData.isPath) {
         node.material = node.userData.clayMaterial || shared.whitePathMaterial;
       } else if (node.userData.isContourGround) {

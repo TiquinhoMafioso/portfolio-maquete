@@ -18,6 +18,19 @@ import {
   createPathTextures,
 } from './organicTextures.js';
 
+import {
+  createAsphaltTextures,
+  createSidewalkTextures,
+  createMedianSoilTextures,
+  createUrbanPromenadeTextures,
+  createRainGardenSubstrateTextures,
+  ASPHALT_TILE_SIZE_M,
+  SIDEWALK_TILE_SIZE_M,
+  MEDIAN_SOIL_TILE_SIZE_M,
+  URBAN_PROMENADE_TILE_SIZE_M,
+  RAIN_GARDEN_TILE_SIZE_M,
+} from './roadTextures.js';
+
 export {
   seededNoise2D,
   hash21JS,
@@ -30,6 +43,16 @@ export {
   createFoliageClusterTexture,
   createPineFrondTexture,
   createPathTextures,
+  createAsphaltTextures,
+  createSidewalkTextures,
+  createMedianSoilTextures,
+  createUrbanPromenadeTextures,
+  createRainGardenSubstrateTextures,
+  ASPHALT_TILE_SIZE_M,
+  SIDEWALK_TILE_SIZE_M,
+  MEDIAN_SOIL_TILE_SIZE_M,
+  URBAN_PROMENADE_TILE_SIZE_M,
+  RAIN_GARDEN_TILE_SIZE_M,
 };
 
 export const MAX_TREE_SOIL_BASES = 128;
@@ -350,209 +373,6 @@ export function createSoilCutTextures(registerSharedTexture = (t) => t) {
   return { map, bumpMap };
 }
 
-// Procedural urban asphalt textures (matte mineral grain, subtle patch variation, bump & roughness)
-export function createAsphaltTextures(registerSharedTexture = (t) => t) {
-  const size = 512;
-  const colorCanvas = document.createElement('canvas');
-  const bumpCanvas = document.createElement('canvas');
-  const roughCanvas = document.createElement('canvas');
-  colorCanvas.width = bumpCanvas.width = roughCanvas.width = size;
-  colorCanvas.height = bumpCanvas.height = roughCanvas.height = size;
-
-  const cCtx = colorCanvas.getContext('2d');
-  const bCtx = bumpCanvas.getContext('2d');
-  const rCtx = roughCanvas.getContext('2d');
-
-  const cImg = cCtx.createImageData(size, size);
-  const bImg = bCtx.createImageData(size, size);
-  const rImg = rCtx.createImageData(size, size);
-
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const i = (y * size + x) * 4;
-      const u = (x / size) * Math.PI * 2;
-      const v = (y / size) * Math.PI * 2;
-
-      // Tileable low-frequency bitumen/weathering mottle
-      const patch =
-        0.5 +
-        0.24 * Math.sin(u * 2 + Math.cos(v * 2) * 0.9) +
-        0.16 * Math.cos(v * 3 - Math.sin(u * 2) * 0.8) +
-        0.1 * Math.sin((u + v) * 4);
-
-      // Multi-scale mineral aggregate grain (basalt + subtle lighter quartz flecks)
-      const grainFine = seededNoise2D(x * 0.93, y * 0.93);
-      const grainMed = seededNoise2D(Math.floor(x * 0.5) * 1.17, Math.floor(y * 0.5) * 1.17);
-      const lightFleck = grainFine > 0.91 ? (grainFine - 0.91) * 280 : 0;
-      const darkPore = grainFine < 0.14 ? (0.14 - grainFine) * 110 : 0;
-
-      const base = 56 + patch * 16 + (grainMed - 0.5) * 18 + (grainFine - 0.5) * 14 + lightFleck - darkPore;
-      cImg.data[i] = THREE.MathUtils.clamp(Math.round(base * 0.98), 34, 118);
-      cImg.data[i + 1] = THREE.MathUtils.clamp(Math.round(base * 1.0), 36, 120);
-      cImg.data[i + 2] = THREE.MathUtils.clamp(Math.round(base * 1.05), 39, 126);
-      cImg.data[i + 3] = 255;
-
-      const bump = THREE.MathUtils.clamp(
-        Math.round(122 + (grainFine - 0.5) * 115 + (grainMed - 0.5) * 42 + lightFleck * 0.45 - darkPore * 0.7),
-        18,
-        245
-      );
-      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = bump;
-      bImg.data[i + 3] = 255;
-
-      // Matte urban asphalt (roughness ~0.82..0.95)
-      const rough = THREE.MathUtils.clamp(
-        Math.round(226 - patch * 16 + (grainFine - 0.5) * 22 - lightFleck * 0.35),
-        196,
-        248
-      );
-      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rough;
-      rImg.data[i + 3] = 255;
-    }
-  }
-
-  cCtx.putImageData(cImg, 0, 0);
-  bCtx.putImageData(bImg, 0, 0);
-  rCtx.putImageData(rImg, 0, 0);
-
-  // Subtle weathered bitumen hairline micro-cracks (seamless wrap)
-  cCtx.strokeStyle = 'rgba(24, 26, 30, 0.24)';
-  bCtx.strokeStyle = 'rgba(35, 35, 35, 0.42)';
-  cCtx.lineWidth = 1.1;
-  bCtx.lineWidth = 1.3;
-  for (let k = 0; k < 5; k += 1) {
-    let cx = seededNoise2D(k * 9.3, 1.7) * size;
-    let cy = seededNoise2D(k * 4.1, 8.9) * size;
-    cCtx.beginPath();
-    bCtx.beginPath();
-    cCtx.moveTo(cx, cy);
-    bCtx.moveTo(cx, cy);
-    for (let s = 0; s < 10; s += 1) {
-      cx += (seededNoise2D(k * 13 + s, 3.1) - 0.5) * 34;
-      cy += (seededNoise2D(k * 7 + s, 11.4) - 0.5) * 34;
-      cCtx.lineTo(cx, cy);
-      bCtx.lineTo(cx, cy);
-    }
-    cCtx.stroke();
-    bCtx.stroke();
-  }
-
-  const map = registerSharedTexture(new THREE.CanvasTexture(colorCanvas));
-  map.colorSpace = THREE.SRGBColorSpace;
-  const bumpMap = registerSharedTexture(new THREE.CanvasTexture(bumpCanvas));
-  const roughnessMap = registerSharedTexture(new THREE.CanvasTexture(roughCanvas));
-
-  for (const t of [map, bumpMap, roughnessMap]) {
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-  }
-
-  return { map, bumpMap, roughnessMap };
-}
-
-
-// Procedural light concrete / interlocking sidewalk pavers with crisp recessed joints & subtle bump
-export function createSidewalkTextures(registerSharedTexture = (t) => t) {
-  const size = 512;
-  const colorCanvas = document.createElement('canvas');
-  const bumpCanvas = document.createElement('canvas');
-  const roughCanvas = document.createElement('canvas');
-  colorCanvas.width = bumpCanvas.width = roughCanvas.width = size;
-  colorCanvas.height = bumpCanvas.height = roughCanvas.height = size;
-
-  const cCtx = colorCanvas.getContext('2d');
-  const bCtx = bumpCanvas.getContext('2d');
-  const rCtx = roughCanvas.getContext('2d');
-
-  // Recessed mortar/sand joint base
-  cCtx.fillStyle = '#97938a';
-  cCtx.fillRect(0, 0, size, size);
-  bCtx.fillStyle = '#3c3c3c';
-  bCtx.fillRect(0, 0, size, size);
-  rCtx.fillStyle = '#f2f2f2';
-  rCtx.fillRect(0, 0, size, size);
-
-  // Running-bond architectural concrete pavers (4 cols x 8 rows)
-  const cols = 4;
-  const rows = 8;
-  const cellW = size / cols;
-  const cellH = size / rows;
-  const joint = 3.2;
-
-  for (let r = 0; r < rows; r += 1) {
-    const rowShift = (r % 2) * (cellW * 0.5);
-    for (let c = -1; c <= cols; c += 1) {
-      const tileIdX = ((c % cols) + cols) % cols;
-      const toneN = seededNoise2D(tileIdX * 7.3 + 2.1, r * 11.7 + 4.3);
-      const warmN = seededNoise2D(tileIdX * 3.7 + 19.2, r * 5.9 + 8.1);
-
-      const px = c * cellW + rowShift + joint * 0.5;
-      const py = r * cellH + joint * 0.5;
-      const pw = cellW - joint;
-      const ph = cellH - joint;
-
-      const lum = 200 + (toneN - 0.5) * 18;
-      const cr = Math.round(lum + 4 + (warmN - 0.5) * 5);
-      const cg = Math.round(lum + 1 + (warmN - 0.5) * 3);
-      const cb = Math.round(lum - 5);
-
-      cCtx.fillStyle = `rgb(${cr}, ${cg}, ${cb})`;
-      cCtx.fillRect(px, py, pw, ph);
-
-      // Subtle beveled top highlight on each concrete block
-      cCtx.strokeStyle = 'rgba(248, 245, 238, 0.28)';
-      cCtx.lineWidth = 1.2;
-      cCtx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
-
-      const bumpLum = Math.round(192 + (toneN - 0.5) * 24);
-      bCtx.fillStyle = `rgb(${bumpLum}, ${bumpLum}, ${bumpLum})`;
-      bCtx.fillRect(px + 1, py + 1, pw - 2, ph - 2);
-
-      const roughLum = Math.round(216 + (toneN - 0.5) * 16);
-      rCtx.fillStyle = `rgb(${roughLum}, ${roughLum}, ${roughLum})`;
-      rCtx.fillRect(px, py, pw, ph);
-    }
-  }
-
-  // Fine mineral concrete grain over tiles & joints
-  const cImg = cCtx.getImageData(0, 0, size, size);
-  const bImg = bCtx.getImageData(0, 0, size, size);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const i = (y * size + x) * 4;
-      const g = (seededNoise2D(x * 0.87, y * 0.87) - 0.5) * 13;
-      const speck = seededNoise2D(x * 1.41 + 11, y * 1.41 + 29) > 0.94 ? -11 : 0;
-      cImg.data[i] = THREE.MathUtils.clamp(Math.round(cImg.data[i] + g + speck), 90, 244);
-      cImg.data[i + 1] = THREE.MathUtils.clamp(Math.round(cImg.data[i + 1] + g + speck), 88, 242);
-      cImg.data[i + 2] = THREE.MathUtils.clamp(Math.round(cImg.data[i + 2] + g + speck), 84, 238);
-      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = THREE.MathUtils.clamp(
-        Math.round(bImg.data[i] + g * 1.35),
-        28,
-        245
-      );
-    }
-  }
-  cCtx.putImageData(cImg, 0, 0);
-  bCtx.putImageData(bImg, 0, 0);
-
-  const map = registerSharedTexture(new THREE.CanvasTexture(colorCanvas));
-  map.colorSpace = THREE.SRGBColorSpace;
-  const bumpMap = registerSharedTexture(new THREE.CanvasTexture(bumpCanvas));
-  const roughnessMap = registerSharedTexture(new THREE.CanvasTexture(roughCanvas));
-
-  for (const t of [map, bumpMap, roughnessMap]) {
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
-    t.needsUpdate = true;
-  }
-
-  return { map, bumpMap, roughnessMap };
-}
-
-
 export function createSharedTextureBundle(registerSharedTexture = (t) => t) {
   const studioBackdrop = createStudioBackdrop(registerSharedTexture);
   const rockTextures = createRockTextures(registerSharedTexture);
@@ -562,6 +382,9 @@ export function createSharedTextureBundle(registerSharedTexture = (t) => t) {
   const lightBarkTextures = createLightBarkTextures(registerSharedTexture);
   const asphaltTextures = createAsphaltTextures(registerSharedTexture);
   const sidewalkTextures = createSidewalkTextures(registerSharedTexture);
+  const medianSoilTextures = createMedianSoilTextures(registerSharedTexture);
+  const urbanPromenadeTextures = createUrbanPromenadeTextures(registerSharedTexture);
+  const rainGardenTextures = createRainGardenSubstrateTextures(registerSharedTexture);
   const pathTextures = createPathTextures(registerSharedTexture);
   const smokePuffTexture = createSmokePuffTexture(registerSharedTexture);
   const foliageClusterTexture = createFoliageClusterTexture(registerSharedTexture);
@@ -591,6 +414,9 @@ export function createSharedTextureBundle(registerSharedTexture = (t) => t) {
     lightBarkTextures,
     asphaltTextures,
     sidewalkTextures,
+    medianSoilTextures,
+    urbanPromenadeTextures,
+    rainGardenTextures,
     pathTextures,
     smokePuffTexture,
     foliageClusterTexture,

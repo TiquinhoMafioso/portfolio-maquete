@@ -2,7 +2,7 @@
 LISTA DE MATERIAIS E PREFIXOS — SKETCHUP -> THREE.JS (PORTFÓLIO 3D)
 ================================================================================
 Arquivo sincronizado automaticamente com app.js (conforme regra em GEMINI.md).
-Última atualização: 07/12/2026
+Última atualização: 11/12/2026
 
 Observação sobre nomenclatura no SketchUp:
 - Materiais semânticos: o app.js reconhece o nome exato (ex.: MAT_GRAMA) ou
@@ -410,11 +410,13 @@ Observação sobre nomenclatura no SketchUp:
 - Onde aplicar no SketchUp: Pistas de rolamento, ruas, avenidas, acessos
   veiculares e estacionamentos asfaltados.
 - Efeito gerado no Three.js:
-  * Aplica shader triplanar em coordenadas mundiais (createAsphaltMaterial com
-    createAsphaltTextures: map, bumpMap por derivadas de tela e roughnessMap em
-    asfalto urbano fosco/granulado sem esticamento em malhas longas ou curvas),
-    com variação tonal FBM, micro-fissuras sutis, marcas longitudinais suaves de
-    desgaste de pneus alinhadas ao eixo principal da pista e receiveShadow = true.
+  * Aplica shader PBR triplanar em escala métrica real (createAsphaltMaterial
+    em js/surfaceShaders.js + createAsphaltTextures 1024x1024 seamless em
+    js/roadTextures.js, sem depender de UV do SketchUp): textura mineral
+    granulada escura (#34363A), roughnessMap ~0.88, bumpMap sutil de agregado
+    asfáltico, variação tonal FBM, micro-fissuras sutis, marcas longitudinais
+    suaves de desgaste de pneus alinhadas ao eixo principal da pista e
+    receiveShadow = true.
   * Extração automática 100% orgânica (sem exigir ROTA_CARRO_ no SketchUp —
     ROTA_CARRO_ atua apenas como override opcional): usa o extrator unificado
     extractOrganicSurfaceRoutes (Box3 real do asfalto, grade 144x144 de eixo
@@ -438,11 +440,12 @@ Observação sobre nomenclatura no SketchUp:
 - Onde aplicar no SketchUp: Calçadas, passeios públicos, meios-fios planos e
   pisos externos de pedestres adjacentes às vias.
 - Efeito gerado no Three.js:
-  * Aplica shader triplanar em coordenadas mundiais (createSidewalkMaterial com
-    createSidewalkTextures: map, bumpMap leve e roughnessMap sem esticamento),
-    gerando concreto claro / piso intertravado em amarração corrida com rejuntes
-    sutis e leve intemperismo FBM para delimitar visualmente o passeio em
-    relação ao asfalto (receiveShadow = true).
+  * Aplica shader PBR triplanar em escala métrica real (createSidewalkMaterial
+    em js/surfaceShaders.js + createSidewalkTextures 1024x1024 seamless em
+    js/roadTextures.js, sem depender de UV do SketchUp): concreto claro
+    (#D8D6CF) com paginação sutil de juntas de dilatação em placas exatas de
+    1,20 m x 1,20 m (calibradas por activeModelScale), roughnessMap ~0.85 e
+    bumpMap de micro-relevo mineral (receiveShadow = true).
   * Extração automática 100% orgânica (sem exigir ROTA_PEDESTRE_ no SketchUp —
     ROTA_PEDESTRE_ atua apenas como override opcional): usa o extrator unificado
     extractOrganicSurfaceRoutes (Box3 real das calçadas, grade 160x160 com
@@ -473,6 +476,72 @@ Observação sobre nomenclatura no SketchUp:
       MAT_CALCADA / MAT_CAMINHO (até 8 gatos em calçadas ou 4 em caminhos).
   * Modo Maquete Branca (dormente): calçada assume whiteSidewalkMaterial
     (#e8e5dd, roughness 0.90) e figuras croqui assumem tintura neutra #d8d5ce.
+  * Embelezamento viário procedural (js/roadEmbellishment.js): extrai arestas de
+    borda livre (excluindo bordas externas da base da maquete) para gerar
+    meio-fio consolidado em concreto claro (#E2E0D8, roughness 0.86, largura
+    0,15 m e altura configurável alturaMeioFio 0,08–0,25 m) e detecta esquinas
+    (55°–125° adjacentes a MAT_ASFALTO, recuo 1,6 m) para projetar faixas de
+    pedestres termoplásticas (#F2F2EE, roughness 0.85, 0,40 m × 3,0 m, +0,015 m
+    sobre o asfalto) via InstancedMesh.
+
+[Material semântico] MAT_CANTEIRO
+- Nome exato: MAT_CANTEIRO (módulos js/roadTextures.js + js/roadEmbellishment.js + js/grass.js)
+- Onde aplicar no SketchUp: Canteiros centrais de avenidas, rótulas e ilhas
+  ajardinadas cercadas por pavimento viário (MAT_ASFALTO).
+- Efeito gerado no Three.js:
+  * Aplica shader PBR triplanar em escala métrica real (createMedianSoilMaterial
+    em js/surfaceShaders.js + createMedianSoilTextures 1024x1024 seamless em
+    js/roadTextures.js, sem depender de UV do SketchUp): base de solo orgânico
+    escuro/húmus (#3B2D22–#4C3A2B, roughness ~0.92, micro-relevo granular)
+    integrada às Curvas de Nível (js/contours.js).
+  * Extrai automaticamente as arestas de borda livre para gerar meio-fio
+    consolidado em concreto claro (#E2E0D8, roughness 0.86, largura 0,15 m e
+    altura configurável alturaMeioFio 0,08–0,25 m) acompanhando o relevo exato
+    e servindo como anteparo oposto para faixas de pedestres nas esquinas.
+  * Espalha grama baixa procedural (js/grass.js — scatterMedianGrass,
+    Procedural_MAT_CANTEIRO_Grass) respeitando recuo interno de 0,15 m da guia
+    e controlada pelo toggle "Canteiro central com vegetação" (canteiroVivo) no
+    painel ?dev=1.
+
+[Material semântico] MAT_PASSEIO_URBANO
+- Nome exato: MAT_PASSEIO_URBANO (módulos js/roadTextures.js + js/urbanPromenadeShaders.js + js/rainGardenPromenade.js)
+- Onde aplicar no SketchUp: Passeios compartilhados amplos para pedestres e
+  ciclistas, calçadões, alamedas urbanas e alargamentos circulares/praças de
+  convivência.
+- Efeito gerado no Three.js:
+  * Aplica shader PBR triplanar em escala métrica real (sem depender de UV do
+    SketchUp) de piso intertravado permeável em paginação espinha-de-peixe
+    (blocos de 20 cm x 10 cm, tom areia/concreto quente #C4B8A6, variação tonal
+    sutil entre peças, juntas drenantes escuras, roughnessMap ~0,86 e bumpMap
+    chanfrado).
+  * NÃO gera meio-fio de rua (0,15 m) nem faixas de pedestres de veículos;
+    gera apenas uma guia nivelada discreta (0,03 m de altura x 0,10 m de
+    largura, cor #D6D2C8) nas bordas laterais livres.
+  * Jardim de chuva central automático (controlado no ?dev=1 pelo toggle
+    "Jardim de chuva nos passeios urbanos" / jardimChuvaPasseio, padrão true, e
+    pelo slider "Largura do canteiro central (%)" / larguraJardimPasseio,
+    20%–45%, padrão 32%): detecta automaticamente trechos largos e alargamentos
+    circulares por campo de distância euclidiano + eixo medial + Marching
+    Squares, mantendo faixas livres laterais para ciclistas e pedestres e
+    gerando borda de contenção nivelada (#D6D2C8), leito drenante
+    (MAT_JARDIM_CHUVA) e tufos densos de vegetação ornamental.
+  * Integrado a rotas de pedestres/ciclistas (js/urbanLife.js), curvas de nível
+    (js/contours.js) e âncoras de áudio espacial.
+
+[Material semântico] MAT_JARDIM_CHUVA
+- Nome exato: MAT_JARDIM_CHUVA (módulos js/roadTextures.js + js/urbanPromenadeShaders.js + js/rainGardenPromenade.js + js/rainGardenVegetation.js)
+- Onde aplicar no SketchUp: Canteiros de biorretenção, jardins de chuva manuais
+  e depressões drenantes paisagísticas junto a passeios, praças ou vias.
+- Efeito gerado no Three.js:
+  * Aplica shader PBR triplanar em escala métrica real de substrato drenante
+    (solo orgânico escuro/húmus com seixos e brita de drenagem em relevo
+    natural, roughnessMap ~0,66–0,95 e bumpMap).
+  * Gera borda nivelada de contenção (#D6D2C8, 0,035 m x 0,10 m) nas arestas
+    livres e evita sobreposição com jardins de chuva automáticos adjacentes.
+  * Espalha vegetação densa de jardim de chuva via js/grass.js +
+    js/rainGardenVegetation.js: gramíneas altas arqueadas, rosetas de folhagens
+    ornamentais de folha larga e pequenos pontos floridos (lavanda, amarelo
+    ouro, branco-creme e violeta), respeitando recuo da borda e Curvas de Nível.
 
 [Material semântico] MAT_CAMINHO
 - Nome exato: MAT_CAMINHO

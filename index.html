@@ -370,6 +370,46 @@
               </div>
 
               <div class="dev-section">
+                <span class="dev-section-title">Urbanismo / Entorno</span>
+                <div class="dev-toggle-list">
+                  <label class="dev-switch-row">
+                    <span>Meio-fio automático</span>
+                    <input id="dev-cfg-meio-fio" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Faixas de pedestres nas esquinas</span>
+                    <input id="dev-cfg-faixas-pedestres" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Canteiro central com vegetação</span>
+                    <input id="dev-cfg-canteiro-vivo" type="checkbox" checked />
+                  </label>
+                  <label class="dev-switch-row">
+                    <span>Jardim de chuva nos passeios urbanos</span>
+                    <input id="dev-cfg-jardim-chuva-passeio" type="checkbox" checked />
+                  </label>
+                </div>
+                <div class="dev-slider-group">
+                  <label class="dev-slider-field" for="dev-cfg-altura-meio-fio">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Altura do meio-fio</span>
+                      <span id="dev-cfg-altura-meio-fio-val" class="dev-slider-value">0.15 m</span>
+                    </div>
+                    <input id="dev-cfg-altura-meio-fio" class="sun-slider dev-range-slider" type="range" min="0.08"
+                      max="0.25" step="0.01" value="0.15" aria-label="Altura do meio-fio em metros" />
+                  </label>
+                  <label class="dev-slider-field" for="dev-cfg-largura-jardim-passeio">
+                    <div class="dev-slider-head">
+                      <span class="solar-field-label">Largura do canteiro central (%)</span>
+                      <span id="dev-cfg-largura-jardim-passeio-val" class="dev-slider-value">32%</span>
+                    </div>
+                    <input id="dev-cfg-largura-jardim-passeio" class="sun-slider dev-range-slider" type="range" min="20"
+                      max="45" step="1" value="32" aria-label="Largura do canteiro central de jardim de chuva em porcentagem" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="dev-section">
                 <span class="dev-section-title">Vegetação e flores</span>
                 <div class="dev-slider-group">
                   <label class="dev-slider-field" for="dev-cfg-altura-grama">

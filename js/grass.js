@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
+import { buildRainGardenVegetationSet } from './rainGardenVegetation.js';
 
 export const DEFAULT_GRASS_CONFIG = Object.freeze({
   alturaGrama: 1.0,
@@ -460,6 +461,9 @@ export function createGrassSystem({
   };
 
   let trackedGrassEntries = []; // [{ mesh, maxCount }]
+  let trackedMedianGrassEntries = []; // [{ mesh, maxCount }]
+  let trackedManualRainGarden = null;
+  let trackedAutoRainGarden = null;
   let trackedFlowerMesh = null;
   let trackedFlowerBaseCount = 0;
   let trackedFlowerMaxPool = 0;
@@ -1595,6 +1599,222 @@ export function createGrassSystem({
     };
   }
 
+  function pointToEdgesDistXZ(px, pz, edges) {
+    let minSq = Infinity;
+    for (let i = 0; i < edges.length; i += 1) {
+      const e = edges[i];
+      const abx = e.bx - e.ax;
+      const abz = e.bz - e.az;
+      const lenSq = abx * abx + abz * abz;
+      let t = 0;
+      if (lenSq > 1e-8) {
+        t = THREE.MathUtils.clamp(((px - e.ax) * abx + (pz - e.az) * abz) / lenSq, 0, 1);
+      }
+      const dx = px - (e.ax + abx * t);
+      const dz = pz - (e.az + abz * t);
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minSq) minSq = dSq;
+    }
+    return Math.sqrt(minSq);
+  }
+
+  /**
+   * Scatters low manicured grass / vegetation on MAT_CANTEIRO medians while
+   * respecting the 0.15 m inner setback from the procedural concrete curb.
+   */
+  function scatterMedianGrass({
+    medianMeshes = [],
+    curbEdges = [],
+    modelScale = 1.0,
+    parentGroup,
+    treeSoilData = null,
+    initialConfig = null,
+  } = {}) {
+    if (!medianMeshes || medianMeshes.length === 0 || !parentGroup) return 0;
+
+    const curbSetback = 0.15 * modelScale; // Recuo interno exato de 0.15 m da guia
+    const featherEnd = 0.26 * modelScale;
+    const maxMedianInstances = 4200;
+    const pool = [];
+
+    const tempPos = new THREE.Vector3();
+    const tempNorm = new THREE.Vector3();
+    const worldPos = new THREE.Vector3();
+    const worldNorm = new THREE.Vector3();
+    const normalMatrix = new THREE.Matrix3();
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const quat = new THREE.Quaternion();
+    const rotY = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    const mat4 = new THREE.Matrix4();
+
+    for (const mesh of medianMeshes) {
+      if (!mesh.geometry?.attributes?.position || pool.length >= maxMedianInstances) continue;
+      let sampler;
+      try {
+        sampler = new MeshSurfaceSampler(mesh).build();
+      } catch {
+        continue;
+      }
+      mesh.updateMatrixWorld(true);
+      normalMatrix.getNormalMatrix(mesh.matrixWorld);
+      const mBox = new THREE.Box3().setFromObject(mesh);
+      const mSize = mBox.getSize(new THREE.Vector3());
+      const approxArea = Math.max(mSize.x * mSize.z, 0.05);
+      const target = Math.min(maxMedianInstances - pool.length, Math.max(120, Math.round(approxArea * 950)));
+      const maxAttempts = target * 5;
+
+      let accepted = 0;
+      for (let a = 0; a < maxAttempts && accepted < target && pool.length < maxMedianInstances; a += 1) {
+        sampler.sample(tempPos, tempNorm);
+        worldPos.copy(tempPos).applyMatrix4(mesh.matrixWorld);
+        worldNorm.copy(tempNorm).applyMatrix3(normalMatrix).normalize();
+        if (worldNorm.y < 0.65) continue;
+
+        let edgeMul = 1.0;
+        if (curbEdges.length > 0) {
+          const edgeDist = pointToEdgesDistXZ(worldPos.x, worldPos.z, curbEdges);
+          if (edgeDist < curbSetback) continue;
+          edgeMul = THREE.MathUtils.lerp(0.58, 1.0, THREE.MathUtils.smoothstep(edgeDist, curbSetback, featherEnd));
+        }
+
+        if (treeSoilData?.hasTrees) {
+          const soil = treeSoilData.sampleAt(worldPos.x, worldPos.z);
+          if (soil && (soil.inTrunk || soil.inSoilCore || Math.random() > soil.keepProb)) continue;
+        }
+
+        const macroN = organicNoise2D(worldPos.x * 0.9 + 4.3, worldPos.z * 0.9 - 2.7);
+        quat.setFromUnitVectors(upVec, worldNorm);
+        rotY.setFromAxisAngle(upVec, Math.random() * Math.PI * 2);
+        quat.multiply(rotY);
+
+        const sXZ = (0.82 + Math.random() * 0.30) * (0.86 + 0.14 * edgeMul);
+        const sY = (0.56 + Math.random() * 0.34) * THREE.MathUtils.lerp(0.84, 1.18, macroN) * edgeMul;
+        scale.set(sXZ, sY, sXZ);
+        worldPos.addScaledVector(worldNorm, -0.004 * modelScale);
+        mat4.compose(worldPos, quat, scale);
+        pool.push({ matrix: mat4.clone(), x: worldPos.x, z: worldPos.z });
+        accepted += 1;
+      }
+    }
+
+    if (pool.length === 0) return 0;
+    fisherYatesShuffleInPlace(pool);
+
+    const geo = createGrassTuftGeometry('base');
+    const mat = createPainterlyGrassMaterial({ windScale: 0.92, cacheTag: 'median' });
+    const inst = new THREE.InstancedMesh(geo, mat, pool.length);
+    inst.name = 'Procedural_MAT_CANTEIRO_Grass';
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+
+    const texCols = new Float32Array(pool.length * 3);
+    const clayCols = new Float32Array(pool.length * 3);
+    const tint = new THREE.Color();
+
+    for (let i = 0; i < pool.length; i += 1) {
+      const entry = pool[i];
+      inst.setMatrixAt(i, entry.matrix);
+      const pN = organicNoise2D(entry.x * 0.95 + 1.9, entry.z * 0.95 - 4.1);
+      tint.setHSL(
+        THREE.MathUtils.lerp(0.18, 0.27, pN) + (Math.random() - 0.5) * 0.025,
+        THREE.MathUtils.clamp(THREE.MathUtils.lerp(0.12, 0.24, pN), 0.06, 0.28),
+        THREE.MathUtils.clamp(THREE.MathUtils.lerp(0.84, 0.98, pN), 0.78, 1.0)
+      );
+      inst.setColorAt(i, tint);
+      texCols[i * 3] = tint.r;
+      texCols[i * 3 + 1] = tint.g;
+      texCols[i * 3 + 2] = tint.b;
+      const cL = 0.88 + Math.random() * 0.07;
+      clayCols[i * 3] = cL;
+      clayCols[i * 3 + 1] = cL * 0.99;
+      clayCols[i * 3 + 2] = cL * 0.96;
+    }
+
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    inst.userData.originalMaterial = mat;
+    inst.userData.isMeadowScatter = true;
+    inst.userData.isMedianGrass = true;
+    inst.userData.isGlass = false;
+    inst.userData.texturedInstanceColors = texCols;
+    inst.userData.clayInstanceColors = clayCols;
+
+    parentGroup.add(inst);
+    trackedMedianGrassEntries.push({ mesh: inst, maxCount: pool.length });
+    if (onRegisterGrassObject) onRegisterGrassObject(inst);
+
+    applyConfig(initialConfig || lastGrassConfig, {
+      isContoursEnabled: lastIsContoursEnabled,
+      isClayMode: lastIsClayMode,
+    });
+    return pool.length;
+  }
+
+  function scatterManualRainGarden({
+    meshes = [],
+    borderEdges = [],
+    modelScale = 1.0,
+    parentGroup,
+    treeSoilData = null,
+    initialConfig = null,
+  } = {}) {
+    trackedManualRainGarden?.dispose?.();
+    trackedManualRainGarden = null;
+    if (!meshes || meshes.length === 0 || !parentGroup) return 0;
+
+    trackedManualRainGarden = buildRainGardenVegetationSet({
+      meshes,
+      borderEdges,
+      modelScale,
+      parentGroup,
+      treeSoilData,
+      createGrassTuftGeometry,
+      createWildflowerGeometry,
+      createPainterlyGrassMaterial,
+      organicNoise2D,
+      sharedAnimUniforms,
+      tagPrefix: 'MAT_JARDIM_CHUVA',
+    });
+    applyConfig(initialConfig || lastGrassConfig, {
+      isContoursEnabled: lastIsContoursEnabled,
+      isClayMode: lastIsClayMode,
+    });
+    return trackedManualRainGarden.totalCount;
+  }
+
+  function scatterAutoRainGarden({
+    meshes = [],
+    borderEdges = [],
+    modelScale = 1.0,
+    parentGroup,
+    treeSoilData = null,
+    initialConfig = null,
+  } = {}) {
+    trackedAutoRainGarden?.dispose?.();
+    trackedAutoRainGarden = null;
+    if (!meshes || meshes.length === 0 || !parentGroup) return 0;
+
+    trackedAutoRainGarden = buildRainGardenVegetationSet({
+      meshes,
+      borderEdges,
+      modelScale,
+      parentGroup,
+      treeSoilData,
+      createGrassTuftGeometry,
+      createWildflowerGeometry,
+      createPainterlyGrassMaterial,
+      organicNoise2D,
+      sharedAnimUniforms,
+      tagPrefix: 'AutoRainGarden',
+    });
+    applyConfig(initialConfig || lastGrassConfig, {
+      isContoursEnabled: lastIsContoursEnabled,
+      isClayMode: lastIsClayMode,
+    });
+    return trackedAutoRainGarden.totalCount;
+  }
+
   function applyConfig(config, { isContoursEnabled = false, isClayMode = false } = {}) {
     const grassCfg = normalizeGrassConfig(config);
     uGrassHeightScale.value = grassCfg.alturaGrama;
@@ -1605,6 +1825,9 @@ export function createGrassSystem({
 
     const hideForContours = Boolean(isContoursEnabled && config?.ocultarGramaCurvas);
     const showGrass = Boolean(config?.grama !== false) && !hideForContours;
+    const showMedianGrass = Boolean(config?.canteiroVivo !== false) && !hideForContours;
+    const showManualRainGarden = !hideForContours;
+    const showAutoRainGarden = Boolean(config?.jardimChuvaPasseio !== false) && !hideForContours;
 
     for (const entry of trackedGrassEntries) {
       const mesh = entry.mesh;
@@ -1617,6 +1840,35 @@ export function createGrassSystem({
       mesh.count = desiredCount;
       mesh.visible = (mesh.userData?.hideInClayMode ? !isClayMode && showGrass : showGrass) && desiredCount > 0;
     }
+
+    for (const entry of trackedMedianGrassEntries) {
+      const mesh = entry.mesh;
+      if (!mesh) continue;
+      const desiredCount = THREE.MathUtils.clamp(
+        Math.round(entry.maxCount * grassCfg.densidadeGrama * qualityGrassDensityMult),
+        0,
+        entry.maxCount
+      );
+      mesh.count = desiredCount;
+      mesh.visible = showMedianGrass && desiredCount > 0;
+    }
+
+    const syncRainGardenEntries = (set, visible) => {
+      if (!set?.entries) return;
+      for (const entry of set.entries) {
+        const mesh = entry.mesh;
+        if (!mesh) continue;
+        const desired = THREE.MathUtils.clamp(
+          Math.round(entry.maxCount * qualityGrassDensityMult),
+          0,
+          entry.maxCount
+        );
+        mesh.count = desired;
+        mesh.visible = visible && desired > 0;
+      }
+    };
+    syncRainGardenEntries(trackedManualRainGarden, showManualRainGarden);
+    syncRainGardenEntries(trackedAutoRainGarden, showAutoRainGarden);
 
     if (trackedFlowerMesh) {
       const flowerDensity = Number.isFinite(Number(config?.densidadeFlores))
@@ -1668,6 +1920,11 @@ export function createGrassSystem({
 
   function onModelDisposed() {
     trackedGrassEntries = [];
+    trackedMedianGrassEntries = [];
+    trackedManualRainGarden?.dispose?.();
+    trackedManualRainGarden = null;
+    trackedAutoRainGarden?.dispose?.();
+    trackedAutoRainGarden = null;
     trackedFlowerMesh = null;
     trackedFlowerBaseCount = 0;
     trackedFlowerMaxPool = 0;
@@ -1687,6 +1944,9 @@ export function createGrassSystem({
     createGrassMaterial: createPainterlyGrassMaterial,
     registerExternalGrassMesh,
     scatter,
+    scatterMedianGrass,
+    scatterManualRainGarden,
+    scatterAutoRainGarden,
     applyConfig,
     setQualityMultipliers,
     setParkClearZones,

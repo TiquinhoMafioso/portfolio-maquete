@@ -20,6 +20,7 @@ import { createScaleFiguresSystem } from './js/scaleFigures.js';
 import { createLightingSystem } from './js/lighting.js';
 import { createQualityController } from './js/quality.js';
 import { createUrbanLifeSystem } from './js/urbanLife.js';
+import { createRoadEmbellishmentSystem } from './js/roadEmbellishment.js';
 import { appState, setSceneContext } from './js/state.js';
 import { ENABLE_WHITE_MODEL, createMaterialSystem } from './js/materials.js';
 import { createArchitecturalMaterials } from './js/archMaterials.js';
@@ -362,6 +363,8 @@ const urbanLifeSystem = createUrbanLifeSystem({
   seededNoise2D,
 });
 
+const roadEmbellishmentSystem = createRoadEmbellishmentSystem();
+
 grassSystem.setQualityMultipliers({
   grassDensityMult: initialQualityPreset.grassDensityMult,
   particlesMult: initialQualityPreset.particlesMult,
@@ -384,6 +387,7 @@ sceneController = createSceneController({
   lightingSystem,
   waterSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   solarSystem,
   audioEngine,
   cameraViewManager,
@@ -410,6 +414,7 @@ const semanticProcessor = createSemanticProcessor({
   contourSystem,
   lightingSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   solarSystem,
   audioEngine,
   getModelBounds,
@@ -469,6 +474,7 @@ devPanel = createDevPanelController({
   applyProjectConfigToScene: (raw, presets) => sceneController.applyProjectConfigToScene(raw, presets),
   syncGrassAndFlowersVisibility: () => sceneController.syncGrassAndFlowersVisibility(),
   syncLeafDensity: () => sceneController.syncLeafDensity(),
+  syncRoadEmbellishment: () => sceneController.syncRoadEmbellishment(),
   refreshCloudsNow: () => sceneController.refreshCloudsNow(),
   updateNightLights: (nightFactor) => sceneController.updateNightLights(nightFactor),
   applyContoursMode: () => sceneController.applyContoursMode(),
@@ -490,6 +496,7 @@ projectLoader = createProjectLoader({
   contourSystem,
   lightingSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   grassSystem,
   solarSystem,
   audioEngine,

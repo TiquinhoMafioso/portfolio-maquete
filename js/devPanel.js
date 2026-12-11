@@ -7,6 +7,12 @@ import {
   GRASS_HEIGHT_MIN,
 } from './grass.js';
 import { LIGHTING_INTENSITY_MAX, LIGHTING_INTENSITY_MIN } from './lighting.js';
+import {
+  CURB_HEIGHT_MAX,
+  CURB_HEIGHT_MIN,
+  RAIN_GARDEN_WIDTH_PCT_MAX,
+  RAIN_GARDEN_WIDTH_PCT_MIN,
+} from './roadEmbellishment.js';
 import { LEAF_DENSITY_MAX, LEAF_DENSITY_MIN } from './vegetationShaders.js';
 import { CLIMA_TO_WEATHER_INDEX } from './solar.js';
 import {
@@ -54,6 +60,7 @@ export function createDevPanelController({
   applyProjectConfigToScene,
   syncGrassAndFlowersVisibility,
   syncLeafDensity,
+  syncRoadEmbellishment,
   refreshCloudsNow,
   updateNightLights,
   applyContoursMode,
@@ -166,6 +173,42 @@ export function createDevPanelController({
     bindDevToggle(devDom.devCfgAgua, 'aguaInterativa');
     bindDevToggle(devDom.devCfgFumaca, 'fumaca');
     bindDevToggle(devDom.devCfgSom, 'somAmbiente');
+    bindDevToggle(devDom.devCfgMeioFio, 'meioFioAtivo');
+    bindDevToggle(devDom.devCfgFaixasPedestres, 'faixasPedestres');
+    bindDevToggle(devDom.devCfgCanteiroVivo, 'canteiroVivo');
+    bindDevToggle(devDom.devCfgJardimChuvaPasseio, 'jardimChuvaPasseio');
+
+    // Curb height slider (Urbanismo / Entorno)
+    listen(devDom.devCfgAlturaMeioFio, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.alturaMeioFio = THREE.MathUtils.clamp(
+        Math.round(val * 100) / 100,
+        CURB_HEIGHT_MIN,
+        CURB_HEIGHT_MAX
+      );
+      if (devDom.devCfgAlturaMeioFioVal) {
+        devDom.devCfgAlturaMeioFioVal.textContent = `${cfg.alturaMeioFio.toFixed(2)} m`;
+      }
+      syncRoadEmbellishment?.();
+    });
+
+    // Central rain garden width slider (MAT_PASSEIO_URBANO, 20%–45%)
+    listen(devDom.devCfgLarguraJardimPasseio, 'input', (event) => {
+      const val = Number(event.target.value);
+      if (!Number.isFinite(val)) return;
+      const cfg = getActiveProjectConfig();
+      cfg.larguraJardimPasseio = THREE.MathUtils.clamp(
+        Math.round(val),
+        RAIN_GARDEN_WIDTH_PCT_MIN,
+        RAIN_GARDEN_WIDTH_PCT_MAX
+      );
+      if (devDom.devCfgLarguraJardimPasseioVal) {
+        devDom.devCfgLarguraJardimPasseioVal.textContent = `${cfg.larguraJardimPasseio}%`;
+      }
+      syncRoadEmbellishment?.();
+    });
 
     // Grass, flowers & park leisure controls
     listen(devDom.devCfgAlturaGrama, 'input', (event) => {

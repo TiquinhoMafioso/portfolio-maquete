@@ -11,6 +11,11 @@ import { DEFAULT_CAMERA_FOV, normalizeCustomViews } from './views.js';
 import { DEFAULT_CONTOUR_CONFIG, normalizeContourConfig } from './contours.js';
 import { DEFAULT_GRASS_CONFIG, normalizeGrassConfig } from './grass.js';
 import { DEFAULT_LIGHTING_CONFIG, normalizeLightingConfig } from './lighting.js';
+import {
+  DEFAULT_ROAD_EMBELLISHMENT_CONFIG,
+  collectRoadMeshes,
+  normalizeRoadEmbellishmentConfig,
+} from './roadEmbellishment.js';
 import { isTransparentGlassMesh } from './materials.js';
 import { DEFAULT_LEAF_DENSITY, normalizeLeafDensity } from './vegetationShaders.js';
 import { CITY_PRESETS, CLIMA_TO_WEATHER_INDEX, readRawNorthAngleDeg } from './solar.js';
@@ -42,6 +47,7 @@ export const DEFAULT_PROJECT_CONFIG = {
   escalaAnimais: 1.0,
   quantidadeAnimais: 4,
   vincularEscalaUrbana: true,
+  ...DEFAULT_ROAD_EMBELLISHMENT_CONFIG,
   ecossistemaLeito: true,
   aguaInterativa: true,
   fumaca: true,
@@ -134,6 +140,7 @@ export function normalizeProjectConfig(raw) {
     : DEFAULT_PROJECT_CONFIG.quantidadeAnimais;
   const grassCfg = normalizeGrassConfig(src);
   const densidadeFolhas = normalizeLeafDensity(src.densidadeFolhas);
+  const roadEmbellishCfg = normalizeRoadEmbellishmentConfig(src);
   const contourCfg = normalizeContourConfig(src);
   const lightingCfg = normalizeLightingConfig(src);
   const vistas = normalizeCustomViews(src.vistas, DEFAULT_CAMERA_FOV);
@@ -167,6 +174,7 @@ export function normalizeProjectConfig(raw) {
       src.vincularEscalaUrbana !== undefined
         ? Boolean(src.vincularEscalaUrbana)
         : DEFAULT_PROJECT_CONFIG.vincularEscalaUrbana,
+    ...roadEmbellishCfg,
     ecossistemaLeito:
       src.ecossistemaLeito !== undefined ? Boolean(src.ecossistemaLeito) : DEFAULT_PROJECT_CONFIG.ecossistemaLeito,
     aguaInterativa:
@@ -292,6 +300,7 @@ export function createProjectLoader({
   contourSystem,
   lightingSystem,
   urbanLifeSystem,
+  roadEmbellishmentSystem,
   grassSystem,
   solarSystem,
   audioEngine,
@@ -404,6 +413,7 @@ export function createProjectLoader({
       contourSystem.resetModelMetrics();
       lightingSystem.onModelDisposed();
       urbanLifeSystem.onModelDisposed();
+      roadEmbellishmentSystem?.onModelDisposed?.();
       grassSystem.onModelDisposed();
       activeDynamicState.trafficSystem = null;
       activeDynamicState.pedestrianSystem = null;
@@ -577,7 +587,9 @@ export function createProjectLoader({
 
         // Normalize scale & center via Box3 first so semantic procedural scattering uses consistent world units
         frameModel(modelContainer);
-        semanticProcessor.processSemanticModel(wrapper, gltf.scene, project.name);
+        const detectedRoadMeshes = collectRoadMeshes(gltf.scene);
+        wrapper.userData.roadMeshes = detectedRoadMeshes;
+        semanticProcessor.processSemanticModel(wrapper, gltf.scene, project.name, detectedRoadMeshes);
 
         scene.add(wrapper);
         activeModelGroup = wrapper;
